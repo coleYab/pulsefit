@@ -13,7 +13,7 @@ class NutritionPage extends StatefulWidget {
 }
 
 class _NutritionPageState extends State<NutritionPage> {
-  DateTime _selectedDate = DateTime.now();
+  final DateTime _selectedDate = DateTime.now();
 
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _caloriesController = TextEditingController();
@@ -29,18 +29,6 @@ class _NutritionPageState extends State<NutritionPage> {
     _carbsController.dispose();
     _fatsController.dispose();
     super.dispose();
-  }
-
-  Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime.now().subtract(const Duration(days: 365)),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
-    );
-    if (picked != null) {
-      setState(() => _selectedDate = picked);
-    }
   }
 
   /* ---------------- ADD MEAL ---------------- */
@@ -107,13 +95,13 @@ class _NutritionPageState extends State<NutritionPage> {
     final targets = data.getTargets();
 
     _caloriesController.text =
-        (targets['calories'] as num? ?? 0).toStringAsFixed(0);
+        (targets['calories'] ?? 0).toStringAsFixed(0);
     _proteinController.text =
-        (targets['protein'] as num? ?? 0).toStringAsFixed(0);
+        (targets['protein'] ?? 0).toStringAsFixed(0);
     _carbsController.text =
-        (targets['carbs'] as num? ?? 0).toStringAsFixed(0);
+        (targets['carbs'] ?? 0).toStringAsFixed(0);
     _fatsController.text =
-        (targets['fats'] as num? ?? 0).toStringAsFixed(0);
+        (targets['fats'] ?? 0).toStringAsFixed(0);
 
     showDialog(
       context: context,
@@ -159,9 +147,9 @@ class _NutritionPageState extends State<NutritionPage> {
     final targets = data.getTargets();
 
     final double cal =
-        (totals['calories'] as num? ?? 0).toDouble();
+        (totals['calories'] ?? 0).toDouble();
     final double target =
-        (targets['calories'] as num? ?? 0).toDouble();
+        (targets['calories'] ?? 0).toDouble();
 
     if (target == 0) return Colors.grey;
     final ratio = cal / target;
@@ -177,9 +165,9 @@ class _NutritionPageState extends State<NutritionPage> {
     final targets = data.getTargets();
 
     final double cal =
-        (totals['calories'] as num? ?? 0).toDouble();
+        (totals['calories'] ?? 0).toDouble();
     final double target =
-        (targets['calories'] as num? ?? 0).toDouble();
+        (targets['calories'] ?? 0).toDouble();
 
     if (target == 0) return 'No target';
     final ratio = cal / target;
@@ -199,9 +187,7 @@ class _NutritionPageState extends State<NutritionPage> {
           builder: (context, value, _) {
             final totals = value.getDailyTotals(_selectedDate);
             final meals = value.getMealsForDate(_selectedDate);
-            final targets = value.getTargets();
             final caloriesLast7 = value.getCaloriesLast7Days();
-            final templates = value.getTemplates();
 
             final days = caloriesLast7.keys.toList()..sort();
 

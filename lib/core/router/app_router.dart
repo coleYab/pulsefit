@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gym_app/pages/auth_gate.dart';
 import 'package:gym_app/screens/main_wrapper.dart';
+import 'package:gym_app/screens/notifications/notifications_screen.dart';
 import 'package:gym_app/screens/onboarding/welcome_screen.dart';
 
 /// Central app router for Phase 1.
@@ -33,6 +34,11 @@ final GoRouter appRouter = GoRouter(
       path: '/home',
       name: 'home',
       builder: (context, state) => const MainWrapper(),
+    ),
+    GoRoute(
+      path: '/notifications',
+      name: 'notifications',
+      builder: (context, state) => const NotificationsScreen(),
     ),
   ],
 );

@@ -81,6 +81,74 @@ class WorkoutData extends ChangeNotifier {
         (sessionsData as List).map((e) => Map<String, dynamic>.from(e as Map)),
       );
     }
+
+    _migrateSessionHistoryV2();
+  }
+
+  void _migrateSessionHistoryV2() {
+    final alreadyMigrated = _box.get('sessions_migrated_v2') as bool? ?? false;
+    if (alreadyMigrated) return;
+
+    bool changed = false;
+
+    for (final session in sessionHistory) {
+      final exercises = session['exercises'];
+      if (exercises is! List) continue;
+
+      for (final item in exercises) {
+        if (item is! Map) continue;
+        final ex = Map<String, dynamic>.from(item);
+
+        final name = (ex['name'] as String?) ?? '';
+        if (name.isEmpty) continue;
+
+        if (!ex.containsKey('benchmarkType')) {
+          ex['benchmarkType'] = _inferBenchmarkType(name);
+          changed = true;
+        }
+
+        if (!ex.containsKey('targetMuscle')) {
+          ex['targetMuscle'] = _inferTargetMuscle(name, ex['benchmarkType']);
+          changed = true;
+        }
+
+        item
+          ..clear()
+          ..addAll(ex);
+      }
+    }
+
+    if (changed) {
+      _saveSessions();
+    }
+    _box.put('sessions_migrated_v2', true);
+  }
+
+  String _inferBenchmarkType(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('bench press')) return 'benchPress';
+    if (lower.contains('deadlift')) return 'deadlift';
+    if (lower.contains('squat')) return 'squat';
+    return 'none';
+  }
+
+  String _inferTargetMuscle(String name, Object? benchmarkType) {
+    final bt = benchmarkType?.toString().toLowerCase();
+    if (bt == 'benchpress') return 'Chest';
+    if (bt == 'squat') return 'Legs';
+    if (bt == 'deadlift') return 'Back';
+
+    final lower = name.toLowerCase();
+    if (lower.contains('bench')) return 'Chest';
+    if (lower.contains('press')) return 'Chest';
+    if (lower.contains('row')) return 'Back';
+    if (lower.contains('pull up') || lower.contains('pulldown')) return 'Back';
+    if (lower.contains('squat') || lower.contains('lunge')) return 'Legs';
+    if (lower.contains('curl')) return 'Arms';
+    if (lower.contains('tricep')) return 'Arms';
+    if (lower.contains('plank') || lower.contains('crunch')) return 'Core';
+
+    return 'Unknown';
   }
 
   void _saveWorkouts() {
@@ -175,7 +243,11 @@ class WorkoutData extends ChangeNotifier {
     notifyListeners();
   }
 
-  Map<String, dynamic> logSession(String workoutName, int durationSeconds) {
+  Map<String, dynamic> logSession(
+    String workoutName,
+    int durationSeconds, {
+    DateTime? sessionDate,
+  }) {
     final workout = getRelevantWorkout(workoutName);
 
     double totalVolume = 0;
@@ -207,7 +279,7 @@ class WorkoutData extends ChangeNotifier {
     }
 
     final entry = <String, dynamic>{
-      'date': DateTime.now().toIso8601String(),
+      'date': (sessionDate ?? DateTime.now()).toIso8601String(),
       'workoutName': workoutName,
       'durationSeconds': durationSeconds,
       'totalVolume': totalVolume,

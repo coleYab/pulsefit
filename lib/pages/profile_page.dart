@@ -124,7 +124,7 @@ class _ProfilePageState extends State<ProfilePage> {
         Text(label, style: const TextStyle(fontWeight: FontWeight.w500)),
         const SizedBox(height: 4),
         DropdownButtonFormField<T>(
-          value: value,
+          initialValue: value,
           items: items,
           onChanged: onChanged,
         ),
@@ -378,9 +378,8 @@ class _ProfilePageState extends State<ProfilePage> {
             icon: const Icon(Icons.logout),
             onPressed: () async {
               await FirebaseAuth.instance.signOut();
-              if (mounted) {
-                Navigator.of(context).pop();
-              }
+              if (!context.mounted) return;
+              Navigator.of(context).pop();
             },
           ),
         ],

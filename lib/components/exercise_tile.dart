@@ -6,11 +6,11 @@ class ExerciseTile extends StatelessWidget {
   final String reps;
   final String sets;
   final bool isCompleted;
-  void Function(bool?)? onCheckboxChanged;
+  final ValueChanged<bool?> onCheckboxChanged;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
-  ExerciseTile({
+  const ExerciseTile({
     super.key,
     required this.exerciseName,
     required this.weight,
@@ -36,7 +36,7 @@ class ExerciseTile extends StatelessWidget {
           ],
         ),
         trailing:
-            Checkbox(value: isCompleted, onChanged: (value) => onCheckboxChanged!(value)),
+            Checkbox(value: isCompleted, onChanged: onCheckboxChanged),
         onTap: onTap,
         onLongPress: onLongPress,
       ),

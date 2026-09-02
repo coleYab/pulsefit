@@ -27,7 +27,7 @@ android {
 
     defaultConfig {
         applicationId = "com.example.gym_app"
-        minSdk = flutter.minSdkVersion
+        minSdk = 26
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName

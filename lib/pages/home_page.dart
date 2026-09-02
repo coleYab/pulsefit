@@ -1,14 +1,12 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_heatmap_calendar/flutter_heatmap_calendar.dart';
-import 'package:gym_app/core/widgets/pulse_widgets.dart';
 import 'package:gym_app/data/exercise_model.dart';
 import 'package:gym_app/data/exercise_repository.dart';
 import 'package:gym_app/data/workout_plan.dart';
 import 'package:gym_app/data/workout_plan_repository.dart';
 import 'package:gym_app/data/workout_data.dart';
-import 'package:gym_app/pages/Workout_Page.dart';
+import 'package:gym_app/pages/workout_page.dart';
 import 'package:gym_app/pages/analytics_page.dart';
 import 'package:gym_app/pages/exercise_detail_page.dart';
 import 'package:gym_app/pages/nutrition_page.dart';
@@ -338,7 +336,7 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
                       subtitle: Text(
-                        '${plan.exerciseCount} exercises • Est. ${estMinutes} mins',
+                        '${plan.exerciseCount} exercises • Est. $estMinutes mins',
                         style: const TextStyle(
                           color: Color(0xFF9E9E9E),
                           fontSize: 12,
@@ -385,104 +383,18 @@ class _HomePageState extends State<HomePage> {
   }
 
   void gotoWorkoutPage(String workoutName) {
-    Navigator.push(context, MaterialPageRoute(builder: (context)=>WorkoutPage(
-      workoutName:workoutName,
-    )));
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => WorkoutPage(
+          workoutName: workoutName,
+        ),
+      ),
+    );
   }
 
   void clear() {
     newWorkoutNameController.clear();
-  }
-
-  void _showWorkoutOptions(String workoutName) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (context) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.edit),
-                title: const Text('Rename workout'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _renameWorkout(workoutName);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.delete_outline, color: Colors.red),
-                title: const Text('Delete workout'),
-                textColor: Colors.red,
-                onTap: () {
-                  Navigator.pop(context);
-                  _confirmDeleteWorkout(workoutName);
-                },
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  void _renameWorkout(String workoutName) {
-    newWorkoutNameController.text = workoutName;
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Rename workout'),
-        content: TextField(
-          controller: newWorkoutNameController,
-          decoration: const InputDecoration(hintText: 'Workout name'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              clear();
-              Navigator.of(dialogContext).pop();
-            },
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              final name = newWorkoutNameController.text.trim();
-              if (name.isEmpty) return;
-              context.read<WorkoutData>().renameWorkout(workoutName, name);
-              clear();
-              Navigator.of(dialogContext).pop();
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _confirmDeleteWorkout(String workoutName) {
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete workout'),
-        content: Text('Are you sure you want to delete "$workoutName"?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              context.read<WorkoutData>().deleteWorkout(workoutName);
-              Navigator.of(dialogContext).pop();
-            },
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<bool> _checkOnline() async {
@@ -840,7 +752,7 @@ class _WorkoutCategoryGrid extends StatelessWidget {
                 image: AssetImage(cat.assetPath),
                 fit: BoxFit.cover,
                 colorFilter: ColorFilter.mode(
-                  Colors.black.withOpacity(selected ? 0.35 : 0.55),
+                  Colors.black.withAlpha(selected ? 89 : 140),
                   BlendMode.darken,
                 ),
               ),
@@ -853,7 +765,7 @@ class _WorkoutCategoryGrid extends StatelessWidget {
                   child: Icon(
                     _iconForCategory(cat.key),
                     size: 20,
-                    color: Colors.white.withOpacity(0.25),
+                    color: Colors.white.withAlpha(64),
                   ),
                 ),
                 Align(

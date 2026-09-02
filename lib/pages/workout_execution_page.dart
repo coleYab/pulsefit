@@ -8,8 +8,13 @@ import 'package:provider/provider.dart';
 
 class WorkoutExecutionPage extends StatefulWidget {
   final String workoutName;
+  final DateTime? sessionDate;
 
-  const WorkoutExecutionPage({super.key, required this.workoutName});
+  const WorkoutExecutionPage({
+    super.key,
+    required this.workoutName,
+    this.sessionDate,
+  });
 
   @override
   State<WorkoutExecutionPage> createState() => _WorkoutExecutionPageState();
@@ -83,7 +88,11 @@ class _WorkoutExecutionPageState extends State<WorkoutExecutionPage> {
               TextButton(
                 onPressed: () {
                   final session =
-                      value.logSession(widget.workoutName, _sessionSeconds);
+                      value.logSession(
+                    widget.workoutName,
+                    _sessionSeconds,
+                    sessionDate: widget.sessionDate,
+                  );
 
                   Navigator.of(context).pushReplacement(
                     MaterialPageRoute(

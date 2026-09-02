@@ -8,8 +8,9 @@ import 'package:provider/provider.dart';
 
 class WorkoutPage extends StatefulWidget {
   final String workoutName;
+  final DateTime? sessionDate;
 
-  const WorkoutPage({super.key, required this.workoutName});
+  const WorkoutPage({super.key, required this.workoutName, this.sessionDate});
 
   @override
   State<WorkoutPage> createState() => _WorkoutPageState();
@@ -324,6 +325,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
                       MaterialPageRoute(
                         builder: (_) => ActiveSessionScreen(
                           workoutName: widget.workoutName,
+                          sessionDate: widget.sessionDate,
                         ),
                       ),
                     );

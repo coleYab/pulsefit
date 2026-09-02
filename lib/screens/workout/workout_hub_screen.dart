@@ -11,7 +11,7 @@ import 'package:gym_app/data/workout_plan.dart';
 import 'package:gym_app/data/workout_plan_repository.dart';
 import 'package:gym_app/screens/workout/plan_detail_screen.dart';
 import 'package:gym_app/screens/workout/plan_schedule_sheet.dart';
-import 'package:gym_app/pages/Workout_Page.dart';
+import 'package:gym_app/pages/workout_page.dart';
 import 'package:gym_app/pages/exercise_detail_page.dart';
 import 'package:gym_app/pages/plan_builder_page.dart';
 import 'package:provider/provider.dart';
@@ -855,7 +855,7 @@ class _WorkoutCategoryGrid extends StatelessWidget {
                 image: AssetImage(cat.assetPath),
                 fit: BoxFit.cover,
                 colorFilter: ColorFilter.mode(
-                  Colors.black.withOpacity(selected ? 0.35 : 0.55),
+                  Colors.black.withAlpha(selected ? 89 : 140),
                   BlendMode.darken,
                 ),
               ),
@@ -868,7 +868,7 @@ class _WorkoutCategoryGrid extends StatelessWidget {
                   child: Icon(
                     _iconForCategory(cat.key),
                     size: 20,
-                    color: Colors.white.withOpacity(0.25),
+                    color: Colors.white.withAlpha(64),
                   ),
                 ),
                 Align(

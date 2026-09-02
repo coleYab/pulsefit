@@ -214,7 +214,7 @@ class AnalyticsPage extends StatelessWidget {
                       subtitle: Text(
                         '${date != null ? '${date.year}-${date.month}-${date.day}' : ''} • '
                         '${volume.toStringAsFixed(0)} kg volume • '
-                        '${minutes} min',
+                        '$minutes min',
                         style: const TextStyle(
                           color: Color(0xFF9E9E9E),
                           fontSize: 12,

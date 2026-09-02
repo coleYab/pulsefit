@@ -3,7 +3,7 @@ import 'package:gym_app/data/plan_schedule.dart';
 import 'package:gym_app/data/plan_schedule_repository.dart';
 import 'package:gym_app/data/workout_data.dart';
 import 'package:gym_app/data/workout_plan.dart';
-import 'package:gym_app/pages/Workout_Page.dart';
+import 'package:gym_app/pages/workout_page.dart';
 import 'package:gym_app/screens/workout/plan_schedule_sheet.dart';
 import 'package:provider/provider.dart';
 

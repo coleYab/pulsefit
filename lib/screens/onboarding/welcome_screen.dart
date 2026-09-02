@@ -146,7 +146,7 @@ class _FeatureCard extends StatelessWidget {
             height: 38,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
-              color: Colors.white.withOpacity(0.06),
+              color: Colors.white.withAlpha(15),
             ),
             child: Icon(icon, color: iconColor, size: 20),
           ),

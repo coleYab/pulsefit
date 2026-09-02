@@ -32,8 +32,8 @@ class NutritionData extends ChangeNotifier {
 
     final targetsData = _box.get('nutrition_targets');
     if (targetsData is Map) {
-      macroTargets = (targetsData as Map).map(
-        (key, value) => MapEntry(key as String, (value as num)),
+      macroTargets = targetsData.map(
+        (key, value) => MapEntry(key.toString(), value as num),
       );
     }
 

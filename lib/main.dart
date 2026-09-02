@@ -2,6 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:gym_app/core/router/app_router.dart';
+import 'package:gym_app/core/navigation/navigation_controller.dart';
 import 'package:gym_app/core/theme/theme_controller.dart';
 import 'package:gym_app/data/nutrition_data.dart';
 import 'package:gym_app/data/workout_data.dart';
@@ -37,6 +38,9 @@ Future<void> main() async {
         ),
         ChangeNotifierProvider(
           create: (context) => NutritionData(workoutBox),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => NavigationController(),
         ),
         ChangeNotifierProvider.value(
           value: themeController,

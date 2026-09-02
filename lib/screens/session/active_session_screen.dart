@@ -9,8 +9,13 @@ import 'package:provider/provider.dart';
 
 class ActiveSessionScreen extends StatefulWidget {
   final String workoutName;
+  final DateTime? sessionDate;
 
-  const ActiveSessionScreen({super.key, required this.workoutName});
+  const ActiveSessionScreen({
+    super.key,
+    required this.workoutName,
+    this.sessionDate,
+  });
 
   @override
   State<ActiveSessionScreen> createState() => _ActiveSessionScreenState();
@@ -472,8 +477,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
                                                 ),
                                                 decoration: BoxDecoration(
                                                   color: isCardio
-                                                      ? Colors.orange.withOpacity(0.2)
-                                                      : Colors.blue.withOpacity(0.2),
+                                                      ? Colors.orange.withAlpha(51)
+                                                      : Colors.blue.withAlpha(51),
                                                   borderRadius: BorderRadius.circular(12),
                                                 ),
                                                 child: Text(
@@ -557,7 +562,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
                       borderRadius: BorderRadius.circular(16),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.3),
+                          color: Colors.black.withAlpha(77),
                           blurRadius: 10,
                           offset: const Offset(0, -2),
                         ),
@@ -627,7 +632,11 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
             child: _SlideToFinishButton(
               onFinished: () {
                 final session =
-                    value.logSession(widget.workoutName, _sessionSeconds);
+                    value.logSession(
+                  widget.workoutName,
+                  _sessionSeconds,
+                  sessionDate: widget.sessionDate,
+                );
 
                 Navigator.of(context).pushReplacement(
                   MaterialPageRoute(
@@ -731,7 +740,7 @@ class _SlideToFinishButtonState extends State<_SlideToFinishButton>
         borderRadius: BorderRadius.circular(30),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.3),
+            color: Colors.black.withAlpha(77),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -751,7 +760,7 @@ class _SlideToFinishButtonState extends State<_SlideToFinishButton>
                     value: progress,
                     backgroundColor: Colors.transparent,
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      Colors.green.withOpacity(0.3),
+                      Colors.green.withAlpha(77),
                     ),
                   ),
                 ),
@@ -766,7 +775,7 @@ class _SlideToFinishButtonState extends State<_SlideToFinishButton>
                       child: Text(
                         'Slide to Finish',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(_isDragging ? 0.3 : 0.7),
+                          color: Colors.white.withAlpha(_isDragging ? 77 : 179),
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
                         ),
@@ -793,7 +802,7 @@ class _SlideToFinishButtonState extends State<_SlideToFinishButton>
                       color: _isDragging ? Colors.green : Colors.grey[600],
                       boxShadow: [
                         BoxShadow(
-                          color: (_isDragging ? Colors.green : Colors.grey[600])!.withOpacity(0.4),
+                          color: (_isDragging ? Colors.green : Colors.grey[600])!.withAlpha(102),
                           blurRadius: 8,
                           offset: const Offset(0, 2),
                         ),
