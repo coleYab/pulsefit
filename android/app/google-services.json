@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "874141581800",
+    "project_id": "gym-app-84889",
+    "storage_bucket": "gym-app-84889.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:874141581800:android:ccd84aa259d80ac803e45d",
+        "android_client_info": {
+          "package_name": "com.example.gym_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBUtgV3kurk9n7fbTVb5fweoyAnfOxvDKU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

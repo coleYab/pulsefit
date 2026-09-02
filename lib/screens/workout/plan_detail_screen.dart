@@ -1,0 +1,333 @@
+import 'package:flutter/material.dart';
+import 'package:gym_app/data/plan_schedule.dart';
+import 'package:gym_app/data/plan_schedule_repository.dart';
+import 'package:gym_app/data/workout_data.dart';
+import 'package:gym_app/data/workout_plan.dart';
+import 'package:gym_app/pages/Workout_Page.dart';
+import 'package:gym_app/screens/workout/plan_schedule_sheet.dart';
+import 'package:provider/provider.dart';
+
+class PlanDetailScreen extends StatefulWidget {
+  final WorkoutPlan plan;
+
+  const PlanDetailScreen({super.key, required this.plan});
+
+  @override
+  State<PlanDetailScreen> createState() => _PlanDetailScreenState();
+}
+
+class _PlanDetailScreenState extends State<PlanDetailScreen> {
+  final PlanScheduleRepository _scheduleRepository = PlanScheduleRepository();
+  Future<PlanSchedule?>? _scheduleFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleFuture = _scheduleRepository.getSchedule(widget.plan.id);
+  }
+
+  Future<void> _openScheduleSheet() async {
+    final existing = await _scheduleRepository.getSchedule(widget.plan.id);
+
+    final initialRepeat = existing?.repeat ?? 'weekly';
+    final initialDate = existing?.date == null ? null : DateTime.tryParse(existing!.date!);
+    final initialWeekdays = existing?.weekdays.toSet() ?? <int>{1, 3, 5};
+    final initialTime = TimeOfDay(
+      hour: existing?.hour ?? 8,
+      minute: existing?.minute ?? 0,
+    );
+    final initialSendReminder = existing?.sendReminder ?? true;
+    final initialReminderMinutesBefore = existing?.reminderMinutesBefore ?? 0;
+
+    if (!mounted) return;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF1C1C1E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return PlanScheduleSheet(
+          planName: widget.plan.name,
+          initialRepeat: initialRepeat,
+          initialDate: initialDate,
+          initialWeekdays: initialWeekdays,
+          initialTime: initialTime,
+          initialSendReminder: initialSendReminder,
+          initialReminderMinutesBefore: initialReminderMinutesBefore,
+          onSave: ({
+            required String repeat,
+            required DateTime? date,
+            required Set<int> weekdays,
+            required TimeOfDay time,
+            required bool sendReminder,
+            required int reminderMinutesBefore,
+          }) async {
+            final dateStr = date == null
+                ? null
+                : '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+            final schedule = PlanSchedule(
+              planId: widget.plan.id,
+              repeat: repeat,
+              date: dateStr,
+              weekdays: weekdays.toList()..sort(),
+              hour: time.hour,
+              minute: time.minute,
+              sendReminder: sendReminder,
+              reminderMinutesBefore: reminderMinutesBefore,
+            );
+            await _scheduleRepository.saveSchedule(
+              schedule,
+              planName: widget.plan.name,
+            );
+          },
+          onRemove: existing == null
+              ? null
+              : () async {
+                  await _scheduleRepository.deleteSchedule(widget.plan.id);
+                },
+        );
+      },
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _scheduleFuture = _scheduleRepository.getSchedule(widget.plan.id);
+    });
+  }
+
+  void _startPlan() {
+    final workoutData = context.read<WorkoutData>();
+    final workoutName = widget.plan.name;
+
+    if (!workoutData.getWorkoutList().any((w) => w.name == workoutName)) {
+      workoutData.addWorkout(workoutName);
+      for (final exName in widget.plan.exerciseNames) {
+        workoutData.addExercise(
+          workoutName,
+          exName,
+          '',
+          '',
+          '',
+        );
+      }
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => WorkoutPage(workoutName: workoutName),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final int estimatedMinutes = widget.plan.exerciseCount * 5;
+
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+      ),
+      body: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.plan.name,
+                style: const TextStyle(
+                  color: Color(0xFFF5F5F5),
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '$estimatedMinutes mins • Intermediate',
+                style: const TextStyle(
+                  color: Color(0xFF9E9E9E),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: ElevatedButton(
+                        onPressed: _startPlan,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: accent,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: const Text(
+                          'Start Workout',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    height: 48,
+                    width: 48,
+                    child: OutlinedButton(
+                      onPressed: _openScheduleSheet,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: BorderSide(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .primary
+                              .withValues(alpha: 0.6),
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Icon(Icons.calendar_month_outlined, size: 20),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              FutureBuilder<PlanSchedule?>(
+                future: _scheduleFuture,
+                builder: (context, snapshot) {
+                  final schedule = snapshot.data;
+                  final subtitle = schedule == null
+                      ? 'Not scheduled'
+                      : _formatScheduleSummary(schedule);
+
+                  return InkWell(
+                    onTap: _openScheduleSheet,
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1E1E1E),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Schedule',
+                                  style: TextStyle(
+                                    color: Color(0xFFF5F5F5),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  subtitle,
+                                  style: const TextStyle(
+                                    color: Color(0xFF9E9E9E),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.chevron_right,
+                            color: Color(0xFF9E9E9E),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Exercises',
+                style: TextStyle(
+                  color: Color(0xFFF5F5F5),
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: ListView.separated(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  itemCount: widget.plan.exerciseNames.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final name = widget.plan.exerciseNames[index];
+                    return Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2C2C2E),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFFF5F5F5),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _formatScheduleSummary(PlanSchedule schedule) {
+    final days = schedule.weekdays.map(_shortWeekday).where((e) => e.isNotEmpty);
+    final time = TimeOfDay(hour: schedule.hour, minute: schedule.minute)
+        .format(context);
+    return '${days.join(', ')} • $time';
+  }
+
+  String _shortWeekday(int weekday) {
+    switch (weekday) {
+      case DateTime.monday:
+        return 'Mon';
+      case DateTime.tuesday:
+        return 'Tue';
+      case DateTime.wednesday:
+        return 'Wed';
+      case DateTime.thursday:
+        return 'Thu';
+      case DateTime.friday:
+        return 'Fri';
+      case DateTime.saturday:
+        return 'Sat';
+      case DateTime.sunday:
+        return 'Sun';
+      default:
+        return '';
+    }
+  }
+}
