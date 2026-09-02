@@ -1,11 +1,20 @@
 import 'package:gym_app/data/workout_plan.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:gym_app/services/sync_service.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 class WorkoutPlanRepository {
   static const String _boxName = 'plans_box';
   static const String _keyPlans = 'plans';
 
-  Future<Box> _openBox() => Hive.openBox(_boxName);
+  final SyncService _syncService = SyncService();
+
+  String _scopedBoxName() {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    return uid == null ? _boxName : '${_boxName}_$uid';
+  }
+
+  Future<Box> _openBox() => Hive.openBox(_scopedBoxName());
 
   Future<List<WorkoutPlan>> loadPlans() async {
     final box = await _openBox();
@@ -26,17 +35,38 @@ class WorkoutPlanRepository {
   Future<void> savePlans(List<WorkoutPlan> plans) async {
     final box = await _openBox();
     await box.put(_keyPlans, plans.map((p) => p.toJson()).toList());
+
+    // Best-effort write-through sync.
+    for (final p in plans) {
+      try {
+        await _syncService.upsertPlan(p);
+      } catch (_) {
+        // ignore sync errors (offline) - local remains authoritative
+      }
+    }
   }
 
   Future<void> addPlan(WorkoutPlan plan) async {
     final plans = await loadPlans();
     final updated = [...plans, plan];
     await savePlans(updated);
+
+    try {
+      await _syncService.upsertPlan(plan);
+    } catch (_) {
+      // ignore
+    }
   }
 
   Future<void> deletePlan(String id) async {
     final plans = await loadPlans();
     final updated = plans.where((p) => p.id != id).toList();
     await savePlans(updated);
+
+    try {
+      await _syncService.deletePlan(id);
+    } catch (_) {
+      // ignore
+    }
   }
 }

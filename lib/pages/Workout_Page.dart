@@ -22,6 +22,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
   final TextEditingController weightController = TextEditingController();
   final TextEditingController repsController = TextEditingController();
   final TextEditingController setsController = TextEditingController();
+  final TextEditingController distanceController = TextEditingController();
+  final TextEditingController durationController = TextEditingController();
 
   void onCheckboxChanged(String workoutName, String exerciseName) {
     Provider.of<WorkoutData>(
@@ -36,6 +38,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
     weightController.clear();
     repsController.clear();
     setsController.clear();
+    distanceController.clear();
+    durationController.clear();
   }
 
   // cancel dialog
@@ -55,6 +59,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
     weightController.clear();
     repsController.clear();
     setsController.clear();
+    distanceController.clear();
+    durationController.clear();
 
     createNewExercise();
   }
@@ -69,19 +75,26 @@ class _WorkoutPageState extends State<WorkoutPage> {
     final weightStr = weightController.text.trim();
     final repsStr = repsController.text.trim();
     final setsStr = setsController.text.trim();
+    final distanceStr = distanceController.text.trim();
+    final durationStr = durationController.text.trim();
 
     num? weight = weightStr.isEmpty ? null : num.tryParse(weightStr);
     num? reps = repsStr.isEmpty ? null : num.tryParse(repsStr);
     num? sets = setsStr.isEmpty ? null : num.tryParse(setsStr);
+    num? distance = distanceStr.isEmpty ? null : num.tryParse(distanceStr);
+    num? duration = durationStr.isEmpty ? null : num.tryParse(durationStr);
 
-    final invalid = (weightStr.isNotEmpty && (weight == null || weight <= 0 || weight > 1000)) ||
-        (repsStr.isNotEmpty && (reps == null || reps <= 0 || reps > 100)) ||
-        (setsStr.isNotEmpty && (sets == null || sets <= 0 || sets > 50));
+    final invalid =
+        (weightStr.isNotEmpty && (weight == null || weight <= 0 || weight > 1000)) ||
+            (repsStr.isNotEmpty && (reps == null || reps <= 0 || reps > 100)) ||
+            (setsStr.isNotEmpty && (sets == null || sets <= 0 || sets > 50)) ||
+            (distanceStr.isNotEmpty && (distance == null || distance <= 0 || distance > 500)) ||
+            (durationStr.isNotEmpty && (duration == null || duration <= 0 || duration > 2000));
 
     if (invalid) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter sensible numbers for weight, reps, and sets.'),
+          content: Text('Please enter sensible numbers for exercise fields.'),
         ),
       );
       return;
@@ -93,6 +106,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
       weightController.text,
       repsController.text,
       setsController.text,
+      distanceKm: distanceController.text,
+      durationMinutes: durationController.text,
     );
 
     Navigator.pop(context);
@@ -123,6 +138,14 @@ class _WorkoutPageState extends State<WorkoutPage> {
               controller: setsController,
               decoration: const InputDecoration(labelText: 'Sets'),
             ),
+            TextField(
+              controller: distanceController,
+              decoration: const InputDecoration(labelText: 'Distance (km)'),
+            ),
+            TextField(
+              controller: durationController,
+              decoration: const InputDecoration(labelText: 'Duration (min)'),
+            ),
           ],
         ),
         actions: [
@@ -133,11 +156,20 @@ class _WorkoutPageState extends State<WorkoutPage> {
     );
   }
 
-  void _editExercise(String originalName, String weight, String reps, String sets) {
+  void _editExercise(
+    String originalName,
+    String weight,
+    String reps,
+    String sets,
+    String distanceKm,
+    String durationMinutes,
+  ) {
     exerciseNameController.text = originalName;
     weightController.text = weight;
     repsController.text = reps;
     setsController.text = sets;
+    distanceController.text = distanceKm;
+    durationController.text = durationMinutes;
 
     showDialog(
       context: context,
@@ -162,6 +194,14 @@ class _WorkoutPageState extends State<WorkoutPage> {
               controller: setsController,
               decoration: const InputDecoration(labelText: 'Sets'),
             ),
+            TextField(
+              controller: distanceController,
+              decoration: const InputDecoration(labelText: 'Distance (km)'),
+            ),
+            TextField(
+              controller: durationController,
+              decoration: const InputDecoration(labelText: 'Duration (min)'),
+            ),
           ],
         ),
         actions: [
@@ -176,21 +216,31 @@ class _WorkoutPageState extends State<WorkoutPage> {
               final weightStr = weightController.text.trim();
               final repsStr = repsController.text.trim();
               final setsStr = setsController.text.trim();
+              final distanceStr = distanceController.text.trim();
+              final durationStr = durationController.text.trim();
 
               num? weight = weightStr.isNotEmpty ? num.tryParse(weightStr) : null;
               num? reps = repsStr.isNotEmpty ? num.tryParse(repsStr) : null;
               num? sets = setsStr.isNotEmpty ? num.tryParse(setsStr) : null;
+              num? distance =
+                  distanceStr.isNotEmpty ? num.tryParse(distanceStr) : null;
+              num? duration =
+                  durationStr.isNotEmpty ? num.tryParse(durationStr) : null;
 
               final invalid =
                   (weightStr.isNotEmpty && (weight == null || weight <= 0 || weight > 1000)) ||
                       (repsStr.isNotEmpty && (reps == null || reps <= 0 || reps > 100)) ||
-                      (setsStr.isNotEmpty && (sets == null || sets <= 0 || sets > 50));
+                      (setsStr.isNotEmpty && (sets == null || sets <= 0 || sets > 50)) ||
+                      (distanceStr.isNotEmpty &&
+                          (distance == null || distance <= 0 || distance > 500)) ||
+                      (durationStr.isNotEmpty &&
+                          (duration == null || duration <= 0 || duration > 2000));
 
               if (invalid) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content:
-                        Text('Please enter sensible numbers for weight, reps, and sets.'),
+                        Text('Please enter sensible numbers for exercise fields.'),
                   ),
                 );
                 return;
@@ -202,6 +252,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
                 weightController.text,
                 repsController.text,
                 setsController.text,
+                distanceKm: distanceController.text,
+                durationMinutes: durationController.text,
               );
               Navigator.pop(context);
               clear();
@@ -352,6 +404,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
                         weight: exercise.weight,
                         reps: exercise.reps,
                         sets: exercise.sets,
+                        distanceKm: exercise.distanceKm,
+                        durationMinutes: exercise.durationMinutes,
                         isCompleted: exercise.isCompleted,
                         onCheckboxChanged: (val) => onCheckboxChanged(
                           widget.workoutName,
@@ -362,6 +416,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
                           exercise.weight,
                           exercise.reps,
                           exercise.sets,
+                          exercise.distanceKm,
+                          exercise.durationMinutes,
                         ),
                         onLongPress: () =>
                             _confirmDeleteExercise(exercise.name),

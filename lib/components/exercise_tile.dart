@@ -5,6 +5,8 @@ class ExerciseTile extends StatelessWidget {
   final String weight;
   final String reps;
   final String sets;
+  final String distanceKm;
+  final String durationMinutes;
   final bool isCompleted;
   final ValueChanged<bool?> onCheckboxChanged;
   final VoidCallback? onTap;
@@ -16,6 +18,8 @@ class ExerciseTile extends StatelessWidget {
     required this.weight,
     required this.reps,
     required this.sets,
+    this.distanceKm = '',
+    this.durationMinutes = '',
     required this.isCompleted,
     required this.onCheckboxChanged,
     this.onTap,
@@ -33,6 +37,10 @@ class ExerciseTile extends StatelessWidget {
             Chip(label: Text("${weight}kg")),
             Chip(label: Text("${reps}reps")),
             Chip(label: Text("${sets}sets")),
+            if (distanceKm.trim().isNotEmpty)
+              Chip(label: Text("${distanceKm}km")),
+            if (durationMinutes.trim().isNotEmpty)
+              Chip(label: Text("${durationMinutes}min")),
           ],
         ),
         trailing:

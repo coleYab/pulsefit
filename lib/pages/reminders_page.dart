@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:gym_app/services/notification_service.dart';
 import 'package:gym_app/pages/profile_page.dart';
+import 'package:gym_app/services/sync_service.dart';
 import 'package:hive/hive.dart';
 
 class RemindersPage extends StatefulWidget {
@@ -35,7 +36,8 @@ class _RemindersPageState extends State<RemindersPage> {
   }
 
   Future<void> _load() async {
-    _box = await Hive.openBox('reminders_box');
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? 'anon';
+    _box = await Hive.openBox('reminders_box_$uid');
 
     // Load goal from profile (Firestore)
     try {
@@ -188,6 +190,12 @@ class _RemindersPageState extends State<RemindersPage> {
     await _box.put('hydrationEnabled', _hydrationEnabled);
     await _box.put(
         'hydrationTime', '${_hydrationTime.hour}:${_hydrationTime.minute}');
+
+    try {
+      await SyncService().pushRemindersFromHive();
+    } catch (_) {
+      // ignore sync errors
+    }
 
     // Cancel existing workout notifications (ids 110-179 for days/times)
     for (int weekday = 1; weekday <= 7; weekday++) {

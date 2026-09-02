@@ -9,7 +9,6 @@ import 'package:gym_app/data/workout_data.dart';
 import 'package:gym_app/pages/workout_page.dart';
 import 'package:gym_app/pages/analytics_page.dart';
 import 'package:gym_app/pages/exercise_detail_page.dart';
-import 'package:gym_app/pages/nutrition_page.dart';
 import 'package:gym_app/pages/profile_page.dart';
 import 'package:gym_app/pages/programs_page.dart';
 import 'package:gym_app/pages/reminders_page.dart';
@@ -44,8 +43,6 @@ class _HomePageState extends State<HomePage> {
     switch (_currentIndex) {
       case 1:
         return 'Analytics';
-      case 2:
-        return 'Nutrition';
       case 3:
         return 'Programs';
       case 4:
@@ -92,8 +89,6 @@ class _HomePageState extends State<HomePage> {
     switch (_currentIndex) {
       case 1:
         return const AnalyticsPage(showScaffold: false);
-      case 2:
-        return const NutritionPage(showScaffold: false);
       case 3:
         return const ProgramsPage(showScaffold: false);
       case 4:
@@ -687,10 +682,6 @@ class _HomePageState extends State<HomePage> {
           BottomNavigationBarItem(
             icon: Icon(Icons.insights_outlined),
             label: 'Analytics',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.restaurant_outlined),
-            label: 'Nutrition',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.view_list_outlined),

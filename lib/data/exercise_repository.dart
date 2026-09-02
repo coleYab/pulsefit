@@ -6,8 +6,9 @@ class ExerciseRepository {
   ExerciseRepository({ExerciseApiService? apiService})
       : _apiService = apiService ?? ExerciseApiService();
 
-  static const String _boxName = 'exercise_db';
+  static const String _boxName = 'exercise_v2';
   static const String _cacheKey = 'all_exercises';
+  static const String _legacyBoxName = 'exercise_db';
 
   final ExerciseApiService _apiService;
 
@@ -19,6 +20,16 @@ class ExerciseRepository {
     }
 
     final box = await Hive.openBox(_boxName);
+
+    // One-time migration: exercise_db -> exercise_v2 (global/system data)
+    if (!box.containsKey(_cacheKey)) {
+      final legacyBox = await Hive.openBox(_legacyBoxName);
+      final legacyCached = legacyBox.get(_cacheKey);
+      if (legacyCached is List) {
+        await box.put(_cacheKey, legacyCached);
+      }
+    }
+
     final cached = box.get(_cacheKey);
 
     if (cached is List) {

@@ -22,10 +22,47 @@ class _PlanBuilderPageState extends State<PlanBuilderPage> {
   String _searchQuery = '';
   final Set<String> _selectedIds = {};
 
+  final Map<String, TextEditingController> _setsControllers = {};
+  final Map<String, TextEditingController> _repsControllers = {};
+  final Map<String, TextEditingController> _weightControllers = {};
+  final Map<String, TextEditingController> _distanceControllers = {};
+  final Map<String, TextEditingController> _durationControllers = {};
+
   @override
   void dispose() {
     _nameController.dispose();
+    for (final c in _setsControllers.values) {
+      c.dispose();
+    }
+    for (final c in _repsControllers.values) {
+      c.dispose();
+    }
+    for (final c in _weightControllers.values) {
+      c.dispose();
+    }
+    for (final c in _distanceControllers.values) {
+      c.dispose();
+    }
+    for (final c in _durationControllers.values) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  void _ensureControllers(String exerciseId) {
+    _setsControllers.putIfAbsent(exerciseId, () => TextEditingController());
+    _repsControllers.putIfAbsent(exerciseId, () => TextEditingController());
+    _weightControllers.putIfAbsent(exerciseId, () => TextEditingController());
+    _distanceControllers.putIfAbsent(exerciseId, () => TextEditingController());
+    _durationControllers.putIfAbsent(exerciseId, () => TextEditingController());
+  }
+
+  void _removeControllers(String exerciseId) {
+    _setsControllers.remove(exerciseId)?.dispose();
+    _repsControllers.remove(exerciseId)?.dispose();
+    _weightControllers.remove(exerciseId)?.dispose();
+    _distanceControllers.remove(exerciseId)?.dispose();
+    _durationControllers.remove(exerciseId)?.dispose();
   }
 
   @override
@@ -91,8 +128,10 @@ class _PlanBuilderPageState extends State<PlanBuilderPage> {
                       setState(() {
                         if (v == true) {
                           _selectedIds.add(ex.id);
+                          _ensureControllers(ex.id);
                         } else {
                           _selectedIds.remove(ex.id);
+                          _removeControllers(ex.id);
                         }
                       });
                     },
@@ -100,6 +139,117 @@ class _PlanBuilderPageState extends State<PlanBuilderPage> {
                 },
               ),
             ),
+            if (_selectedIds.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Text(
+                'Defaults per exercise',
+                style: TextStyle(
+                  color: Color(0xFF9E9E9E),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 220,
+                child: ListView.builder(
+                  itemCount: widget.allExercises
+                      .where((e) => _selectedIds.contains(e.id))
+                      .length,
+                  itemBuilder: (context, i) {
+                    final selectedExercises = widget.allExercises
+                        .where((e) => _selectedIds.contains(e.id))
+                        .toList();
+                    final ex = selectedExercises[i];
+                    _ensureControllers(ex.id);
+
+                    return Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              ex.displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: _setsControllers[ex.id],
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Sets',
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: TextField(
+                                    controller: _repsControllers[ex.id],
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Reps',
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: TextField(
+                                    controller: _weightControllers[ex.id],
+                                    keyboardType: const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                    decoration: const InputDecoration(
+                                      labelText: 'Weight (kg)',
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: _distanceControllers[ex.id],
+                                    keyboardType: const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                    decoration: const InputDecoration(
+                                      labelText: 'Distance (km)',
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: TextField(
+                                    controller: _durationControllers[ex.id],
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Duration (min)',
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
@@ -139,8 +289,23 @@ class _PlanBuilderPageState extends State<PlanBuilderPage> {
     final plan = WorkoutPlan(
       id: const Uuid().v4(),
       name: name,
-      exerciseIds: selectedExercises.map((e) => e.id).toList(),
-      exerciseNames: selectedExercises.map((e) => e.displayName).toList(),
+      exercises: selectedExercises
+          .map(
+            (e) => PlanExercise(
+              exerciseId: e.id,
+              exerciseName: e.displayName,
+              sets: int.tryParse(_setsControllers[e.id]?.text.trim() ?? ''),
+              reps: int.tryParse(_repsControllers[e.id]?.text.trim() ?? ''),
+              weight:
+                  double.tryParse(_weightControllers[e.id]?.text.trim() ?? ''),
+              weightUnit: 'kg',
+              distanceKm:
+                  double.tryParse(_distanceControllers[e.id]?.text.trim() ?? ''),
+              durationMinutes:
+                  int.tryParse(_durationControllers[e.id]?.text.trim() ?? ''),
+            ),
+          )
+          .toList(),
     );
 
     widget.onSave(plan);

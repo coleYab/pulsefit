@@ -41,6 +41,38 @@ class _LoginPageState extends State<LoginPage> {
         email: email,
         password: password,
       );
+
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        try {
+          await user.reload();
+        } catch (_) {
+          // ignore
+        }
+      }
+
+      final refreshed = FirebaseAuth.instance.currentUser;
+      if (refreshed != null && refreshed.emailVerified != true) {
+        try {
+          await refreshed.sendEmailVerification();
+        } catch (_) {
+          // ignore
+        }
+
+        if (mounted) {
+          setState(() {
+            _error =
+                'Your email is not verified yet. Please check your inbox and click the verification link.';
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Email not verified. We sent a verification link (if possible).',
+              ),
+            ),
+          );
+        }
+      }
     } on FirebaseAuthException catch (e) {
       setState(() => _error = e.message ?? 'Login failed');
     } catch (_) {

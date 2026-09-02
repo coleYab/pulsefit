@@ -3,8 +3,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:gym_app/core/theme/theme_controller.dart';
 import 'package:gym_app/core/widgets/pulse_widgets.dart';
-import 'package:gym_app/data/nutrition_data.dart';
-import 'package:gym_app/pages/nutrition_page.dart';
 import 'package:provider/provider.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -132,6 +130,34 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
+  Widget _buildSaveButton(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_error != null) ...[
+          Text(
+            _error!,
+            style: const TextStyle(color: Colors.redAccent),
+          ),
+          const SizedBox(height: 12),
+        ],
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton(
+            onPressed: _isSaving ? null : _saveProfile,
+            child: _isSaving
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('Save'),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final themeController = context.watch<ThemeController>();
@@ -246,104 +272,8 @@ class _ProfilePageState extends State<ProfilePage> {
                     },
                   ),
                   const SizedBox(height: 24),
-                  Consumer<NutritionData>(
-                    builder: (context, nutrition, child) {
-                      final targets = nutrition.getTargets();
-                      return Card(
-                        color: const Color(0xFF1C1C1E),
-                        margin: const EdgeInsets.only(bottom: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16.0),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  const Text(
-                                    'Nutrition targets',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  TextButton(
-                                    onPressed: () {
-                                      Navigator.of(context).push(
-                                        MaterialPageRoute(
-                                          builder: (_) => const NutritionPage(),
-                                        ),
-                                      );
-                                    },
-                                    child: const Text('Open'),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 16,
-                                runSpacing: 4,
-                                children: [
-                                  Text(
-                                    'Calories: ${targets['calories']?.toStringAsFixed(0) ?? '-'}',
-                                    style: const TextStyle(
-                                      color: Color(0xFF9E9E9E),
-                                    ),
-                                  ),
-                                  Text(
-                                    'Protein: ${targets['protein']?.toStringAsFixed(0) ?? '-'} g',
-                                    style: const TextStyle(
-                                      color: Color(0xFF9E9E9E),
-                                    ),
-                                  ),
-                                  Text(
-                                    'Carbs: ${targets['carbs']?.toStringAsFixed(0) ?? '-'} g',
-                                    style: const TextStyle(
-                                      color: Color(0xFF9E9E9E),
-                                    ),
-                                  ),
-                                  Text(
-                                    'Fats: ${targets['fats']?.toStringAsFixed(0) ?? '-'} g',
-                                    style: const TextStyle(
-                                      color: Color(0xFF9E9E9E),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8.0),
-                      child: Text(
-                        _error!,
-                        style: const TextStyle(color: Colors.redAccent),
-                      ),
-                    ),
+                  _buildSaveButton(context),
                   const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: _isSaving ? null : _saveProfile,
-                      child: _isSaving
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Save'),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(

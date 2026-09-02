@@ -118,13 +118,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (!workoutData.getWorkoutList().any((w) => w.name == workoutName)) {
       workoutData.addWorkout(workoutName);
-      for (final exName in plan.exerciseNames) {
+      for (final ex in plan.exercises) {
         workoutData.addExercise(
           workoutName,
-          exName,
-          '',
-          '',
-          '',
+          ex.exerciseName,
+          ex.weight?.toString() ?? '',
+          ex.reps?.toString() ?? '',
+          ex.sets?.toString() ?? '',
+          distanceKm: ex.distanceKm?.toString() ?? '',
+          durationMinutes: ex.durationMinutes?.toString() ?? '',
         );
       }
     }
@@ -727,7 +729,6 @@ class _ActivityPulseState extends State<_ActivityPulse> {
 
     final types = <HealthDataType>[
       HealthDataType.STEPS,
-      HealthDataType.ACTIVE_ENERGY_BURNED,
     ];
 
     int steps = 0;

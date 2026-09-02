@@ -527,16 +527,20 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
 
     if (!workoutData.getWorkoutList().any((w) => w.name == workoutName)) {
       workoutData.addWorkout(workoutName);
-      final selected = allExercises
-          .where((e) => plan.exerciseIds.contains(e.id))
-          .toList();
-      for (final ex in selected) {
+      final selectedById = {
+        for (final e in allExercises) e.id: e,
+      };
+
+      for (final planEx in plan.exercises) {
+        final ex = selectedById[planEx.exerciseId];
         workoutData.addExercise(
           workoutName,
-          ex.displayName,
-          '',
-          '',
-          '',
+          ex?.displayName ?? planEx.exerciseName,
+          planEx.weight?.toString() ?? '',
+          planEx.reps?.toString() ?? '',
+          planEx.sets?.toString() ?? '',
+          distanceKm: planEx.distanceKm?.toString() ?? '',
+          durationMinutes: planEx.durationMinutes?.toString() ?? '',
         );
       }
     }

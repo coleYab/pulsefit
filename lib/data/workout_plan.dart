@@ -1,30 +1,53 @@
 class WorkoutPlan {
   final String id;
   final String name;
-  final List<String> exerciseIds;
-  final List<String> exerciseNames;
+  final List<PlanExercise> exercises;
 
   const WorkoutPlan({
     required this.id,
     required this.name,
-    required this.exerciseIds,
-    required this.exerciseNames,
+    required this.exercises,
   });
 
-  int get exerciseCount => exerciseIds.length;
+  List<String> get exerciseIds => exercises.map((e) => e.exerciseId).toList();
+
+  List<String> get exerciseNames => exercises.map((e) => e.exerciseName).toList();
+
+  int get exerciseCount => exercises.length;
 
   factory WorkoutPlan.fromJson(Map<String, dynamic> json) {
+    final rawExercises = json['exercises'];
+    if (rawExercises is List) {
+      return WorkoutPlan(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? '',
+        exercises: rawExercises
+            .whereType<Map>()
+            .map((e) => PlanExercise.fromJson(Map<String, dynamic>.from(e)))
+            .toList(),
+      );
+    }
+
+    // Legacy fallback: exerciseIds + exerciseNames
+    final ids = (json['exerciseIds'] as List?)
+            ?.map((e) => e.toString())
+            .toList() ??
+        const <String>[];
+    final names = (json['exerciseNames'] as List?)
+            ?.map((e) => e.toString())
+            .toList() ??
+        const <String>[];
+
     return WorkoutPlan(
       id: json['id'] as String? ?? '',
       name: json['name'] as String? ?? '',
-      exerciseIds: (json['exerciseIds'] as List?)
-              ?.map((e) => e.toString())
-              .toList() ??
-          const [],
-      exerciseNames: (json['exerciseNames'] as List?)
-              ?.map((e) => e.toString())
-              .toList() ??
-          const [],
+      exercises: List<PlanExercise>.generate(
+        ids.length,
+        (i) => PlanExercise(
+          exerciseId: ids[i],
+          exerciseName: i < names.length ? names[i] : ids[i],
+        ),
+      ),
     );
   }
 
@@ -32,8 +55,59 @@ class WorkoutPlan {
     return {
       'id': id,
       'name': name,
-      'exerciseIds': exerciseIds,
-      'exerciseNames': exerciseNames,
+      'exercises': exercises.map((e) => e.toJson()).toList(),
+    };
+  }
+}
+
+class PlanExercise {
+  final String exerciseId;
+  final String exerciseName;
+
+  // Optional defaults the user can customize per plan
+  final int? sets;
+  final int? reps;
+  final double? weight;
+  final String? weightUnit; // 'kg' | 'lb'
+
+  // Optional cardio defaults
+  final double? distanceKm;
+  final int? durationMinutes;
+
+  const PlanExercise({
+    required this.exerciseId,
+    required this.exerciseName,
+    this.sets,
+    this.reps,
+    this.weight,
+    this.weightUnit,
+    this.distanceKm,
+    this.durationMinutes,
+  });
+
+  factory PlanExercise.fromJson(Map<String, dynamic> json) {
+    return PlanExercise(
+      exerciseId: json['exerciseId'] as String? ?? '',
+      exerciseName: json['exerciseName'] as String? ?? '',
+      sets: (json['sets'] as num?)?.toInt(),
+      reps: (json['reps'] as num?)?.toInt(),
+      weight: (json['weight'] as num?)?.toDouble(),
+      weightUnit: (json['weightUnit'] as String?)?.trim(),
+      distanceKm: (json['distanceKm'] as num?)?.toDouble(),
+      durationMinutes: (json['durationMinutes'] as num?)?.toInt(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'exerciseId': exerciseId,
+      'exerciseName': exerciseName,
+      'sets': sets,
+      'reps': reps,
+      'weight': weight,
+      'weightUnit': weightUnit,
+      'distanceKm': distanceKm,
+      'durationMinutes': durationMinutes,
     };
   }
 }

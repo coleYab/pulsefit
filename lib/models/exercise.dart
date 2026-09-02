@@ -4,6 +4,8 @@ class Exercise {
   final String weight;
   final String reps;
   final String sets;
+  final String distanceKm;
+  final String durationMinutes;
   bool isCompleted;
 
   Exercise({
@@ -12,6 +14,8 @@ class Exercise {
     required this.weight,
     required this.reps,
     required this.sets,
+    this.distanceKm = '',
+    this.durationMinutes = '',
     this.isCompleted = false,
   });
 }

@@ -4,8 +4,6 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:gym_app/core/router/app_router.dart';
 import 'package:gym_app/core/navigation/navigation_controller.dart';
 import 'package:gym_app/core/theme/theme_controller.dart';
-import 'package:gym_app/data/nutrition_data.dart';
-import 'package:gym_app/data/workout_data.dart';
 import 'package:gym_app/services/notification_service.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
@@ -23,7 +21,6 @@ Future<void> main() async {
 
   await Firebase.initializeApp();
   await Hive.initFlutter();
-  final workoutBox = await Hive.openBox('workout_box');
 
   final themeController = ThemeController();
   await themeController.load();
@@ -33,12 +30,6 @@ Future<void> main() async {
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(
-          create: (context) => WorkoutData(workoutBox),
-        ),
-        ChangeNotifierProvider(
-          create: (context) => NutritionData(workoutBox),
-        ),
         ChangeNotifierProvider(
           create: (_) => NavigationController(),
         ),

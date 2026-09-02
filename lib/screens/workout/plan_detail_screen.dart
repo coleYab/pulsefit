@@ -105,13 +105,15 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
 
     if (!workoutData.getWorkoutList().any((w) => w.name == workoutName)) {
       workoutData.addWorkout(workoutName);
-      for (final exName in widget.plan.exerciseNames) {
+      for (final ex in widget.plan.exercises) {
         workoutData.addExercise(
           workoutName,
-          exName,
-          '',
-          '',
-          '',
+          ex.exerciseName,
+          ex.weight?.toString() ?? '',
+          ex.reps?.toString() ?? '',
+          ex.sets?.toString() ?? '',
+          distanceKm: ex.distanceKm?.toString() ?? '',
+          durationMinutes: ex.durationMinutes?.toString() ?? '',
         );
       }
     }

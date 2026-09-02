@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:gym_app/models/exercise.dart';
 import 'package:gym_app/models/workout.dart';
+import 'package:gym_app/services/sync_service.dart';
 import 'package:hive/hive.dart';
 
 class WorkoutData extends ChangeNotifier {
@@ -41,6 +42,8 @@ class WorkoutData extends ChangeNotifier {
                         weight: e['weight'] as String,
                         reps: e['reps'] as String,
                         sets: e['sets'] as String,
+                        distanceKm: (e['distanceKm'] as String?) ?? '',
+                        durationMinutes: (e['durationMinutes'] as String?) ?? '',
                         isCompleted: e['isCompleted'] as bool? ?? false,
                       ),
                     )
@@ -164,6 +167,8 @@ class WorkoutData extends ChangeNotifier {
                     'weight': e.weight,
                     'reps': e.reps,
                     'sets': e.sets,
+                    'distanceKm': e.distanceKm,
+                    'durationMinutes': e.durationMinutes,
                     'isCompleted': e.isCompleted,
                   },
                 )
@@ -220,6 +225,10 @@ class WorkoutData extends ChangeNotifier {
     String weight,
     String reps,
     String sets,
+    {
+    String distanceKm = '',
+    String durationMinutes = '',
+  }
   ) {
     Workout relevantWorkout = getRelevantWorkout(workoutName);
     relevantWorkout.exercises.add(
@@ -229,6 +238,8 @@ class WorkoutData extends ChangeNotifier {
         weight: weight,
         reps: reps,
         sets: sets,
+        distanceKm: distanceKm,
+        durationMinutes: durationMinutes,
       ),
     );
     _saveWorkouts();
@@ -274,6 +285,8 @@ class WorkoutData extends ChangeNotifier {
         'weight': exercise.weight,
         'reps': exercise.reps,
         'sets': exercise.sets,
+        'distanceKm': exercise.distanceKm,
+        'durationMinutes': exercise.durationMinutes,
         'isCompleted': exercise.isCompleted,
       });
     }
@@ -292,6 +305,13 @@ class WorkoutData extends ChangeNotifier {
     _saveSessions();
     notifyListeners();
 
+    try {
+      // Best-effort: fire-and-forget sync.
+      SyncService().initialSync();
+    } catch (_) {
+      // ignore sync errors
+    }
+
     return entry;
   }
 
@@ -302,6 +322,10 @@ class WorkoutData extends ChangeNotifier {
     String weight,
     String reps,
     String sets,
+    {
+    String distanceKm = '',
+    String durationMinutes = '',
+  }
   ) {
     final workout = getRelevantWorkout(workoutName);
     final index = workout.exercises.indexWhere(
@@ -316,6 +340,8 @@ class WorkoutData extends ChangeNotifier {
         weight: weight,
         reps: reps,
         sets: sets,
+        distanceKm: distanceKm,
+        durationMinutes: durationMinutes,
         isCompleted: existing.isCompleted,
       );
       _saveWorkouts();

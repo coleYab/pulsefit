@@ -1,13 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:gym_app/data/plan_schedule.dart';
 import 'package:gym_app/services/notification_service.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:gym_app/services/sync_service.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 class PlanScheduleRepository {
   static const String _boxName = 'plan_schedules_box';
 
-  Future<Box> _openBox() => Hive.openBox(_boxName);
+  final SyncService _syncService = SyncService();
+
+  String _scopedBoxName() {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    return uid == null ? _boxName : '${_boxName}_$uid';
+  }
+
+  Future<Box> _openBox() => Hive.openBox(_scopedBoxName());
 
   Future<PlanSchedule?> getSchedule(String planId) async {
     final box = await _openBox();
@@ -42,6 +51,12 @@ class PlanScheduleRepository {
   Future<void> saveSchedule(PlanSchedule schedule, {required String planName}) async {
     final box = await _openBox();
     await box.put(schedule.planId, schedule.toJson());
+
+    try {
+      await _syncService.upsertPlanSchedule(schedule);
+    } catch (_) {
+      // ignore
+    }
 
     await NotificationService().init();
     await _cancelNotificationsForPlan(schedule.planId);
@@ -103,6 +118,12 @@ class PlanScheduleRepository {
   Future<void> deleteSchedule(String planId) async {
     final box = await _openBox();
     await box.delete(planId);
+
+    try {
+      await _syncService.deletePlanSchedule(planId);
+    } catch (_) {
+      // ignore
+    }
 
     await NotificationService().init();
     await _cancelNotificationsForPlan(planId);
