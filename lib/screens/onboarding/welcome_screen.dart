@@ -19,23 +19,34 @@ class WelcomeScreen extends StatelessWidget {
             SizedBox(
               height: imageHeight,
               width: double.infinity,
-              child: ShaderMask(
-                shaderCallback: (rect) {
-                  return const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.black, Colors.transparent],
-                    stops: [0.6, 1.0],
-                  ).createShader(rect);
-                },
-                blendMode: BlendMode.dstIn,
-                child: Transform.scale(
-                  scale: 1.06,
-                  child: Image.asset(
-                    'assets/img/welcome.png',
-                    fit: BoxFit.cover,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Transform.scale(
+                    scale: 1.06,
+                    child: Image.asset(
+                      'assets/img/welcome.png',
+                      fit: BoxFit.cover,
+                      color: Colors.black.withOpacity(0.4),
+                      colorBlendMode: BlendMode.darken,
+                    ),
                   ),
-                ),
+                  IgnorePointer(
+                    child: Container(
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.transparent,
+                            Color(0xFF121212),
+                          ],
+                          stops: [0.4, 0.9],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             Expanded(
@@ -44,55 +55,80 @@ class WelcomeScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Your Ultimate Fitness Hub',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.only(top: 24),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Your Ultimate Fitness Hub',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 24,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            GridView.count(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              crossAxisCount: 2,
+                              crossAxisSpacing: 16,
+                              mainAxisSpacing: 16,
+                              childAspectRatio: 1.35,
+                              children: const [
+                                _FeatureCard(
+                                  icon: Icons.fitness_center,
+                                  iconColor: Colors.orange,
+                                  label: '1300+ Exercises',
+                                ),
+                                _FeatureCard(
+                                  icon: Icons.show_chart,
+                                  iconColor: Colors.purple,
+                                  label: 'Smart Analytics',
+                                ),
+                                _FeatureCard(
+                                  icon: Icons.edit,
+                                  iconColor: Color(0xFF2979FF),
+                                  label: 'Custom Routines',
+                                ),
+                                _FeatureCard(
+                                  icon: Icons.wifi_off,
+                                  iconColor: Colors.pink,
+                                  label: 'Offline Access',
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     const SizedBox(height: 16),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
-                      children: const [
-                        _FeatureCard(
-                          icon: Icons.fitness_center,
-                          iconColor: Colors.orange,
-                          label: '1300+ Exercises',
-                        ),
-                        _FeatureCard(
-                          icon: Icons.show_chart,
-                          iconColor: Colors.purple,
-                          label: 'Smart Analytics',
-                        ),
-                        _FeatureCard(
-                          icon: Icons.edit,
-                          iconColor: Color(0xFF2979FF),
-                          label: 'Custom Routines',
-                        ),
-                        _FeatureCard(
-                          icon: Icons.wifi_off,
-                          iconColor: Colors.pink,
-                          label: 'Offline Access',
-                        ),
-                      ],
-                    ),
-                    const Spacer(),
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.only(
+                        left: 32,
+                        right: 32,
+                        bottom: 32,
+                      ),
                       child: SizedBox(
                         width: double.infinity,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: accentBlue,
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
                             foregroundColor: Colors.white,
+                            side: const BorderSide(color: accentBlue),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(30),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
                           ),
                           onPressed: () {
                             context.go('/auth');
                           },
-                          child: const Text('Get Started'),
+                          child: const Text(
+                            'Get Started',
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
                         ),
                       ),
                     ),
@@ -120,10 +156,7 @@ class _FeatureCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = (MediaQuery.of(context).size.width - 24 * 2 - 12) / 2;
-
     return Container(
-      width: width,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
@@ -139,28 +172,28 @@ class _FeatureCard extends StatelessWidget {
           color: const Color(0xFF2C2C2E),
         ),
       ),
-      child: Row(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-            width: 38,
-            height: 38,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
               color: Colors.white.withAlpha(15),
             ),
             child: Icon(icon, color: iconColor, size: 20),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],

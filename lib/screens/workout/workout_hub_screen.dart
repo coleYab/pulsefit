@@ -1,6 +1,6 @@
+import 'dart:async';
 import 'dart:io';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:gym_app/data/exercise_model.dart';
 import 'package:gym_app/data/exercise_repository.dart';
@@ -32,8 +32,15 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
   Future<Map<String, PlanSchedule>>? _schedulesFuture;
   bool _showLibrary = true;
   String _searchQuery = '';
-  String? _activeFilter;
-  String? _activeCategory;
+  final Set<String> _activeFilters = <String>{};
+  final Set<String> _activeCategories = <String>{};
+  Timer? _searchDebounce;
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -85,16 +92,13 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
         final allExercises = snapshot.data ?? const <Exercise>[];
         final filtered = _applyExerciseFilters(allExercises);
 
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            return SingleChildScrollView(
+        return CustomScrollView(
+          slivers: [
+            SliverPadding(
               padding: const EdgeInsets.all(16.0),
-              child: ConstrainedBox(
-                constraints:
-                    BoxConstraints(minHeight: constraints.maxHeight - 32),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+              sliver: SliverList(
+                delegate: SliverChildListDelegate(
+                  [
                     _buildCommandBar(),
                     const SizedBox(height: 16),
                     if (_showLibrary) ...[
@@ -108,51 +112,54 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                       ),
                       const SizedBox(height: 12),
                       _WorkoutCategoryGrid(
-                        activeCategory: _activeCategory,
+                        activeCategories: _activeCategories,
                         onCategorySelected: _onCategorySelected,
                       ),
                       const SizedBox(height: 16),
-                      const Text(
-                        'Exercises',
-                        style: TextStyle(
+                      Text(
+                        'Exercises (${filtered.length}/${allExercises.length})',
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       const SizedBox(height: 8),
-                      if (filtered.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 32.0),
-                          child: Center(
-                            child: Text(
-                              'No exercises match your filters yet.',
-                              style: TextStyle(
-                                color: Color(0xFF9E9E9E),
-                              ),
-                            ),
-                          ),
-                        )
-                      else
-                        ListView.separated(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 4),
-                          itemBuilder: (context, index) {
-                            final ex = filtered[index];
-                            return _ExerciseListTile(exercise: ex);
-                          },
-                        ),
-                    ]
-                    else
+                    ] else
                       _buildMyPlans(allExercises),
                   ],
                 ),
               ),
-            );
-          },
+            ),
+            if (_showLibrary)
+              if (filtered.isEmpty)
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 32.0),
+                    child: Center(
+                      child: Text(
+                        'No exercises match your filters yet.',
+                        style: TextStyle(
+                          color: Color(0xFF9E9E9E),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                  sliver: SliverList.separated(
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 4),
+                    itemBuilder: (context, index) {
+                      final ex = filtered[index];
+                      return _ExerciseListTile(exercise: ex, index: index);
+                    },
+                  ),
+                ),
+            const SliverToBoxAdapter(child: SizedBox(height: 16)),
+          ],
         );
       },
     );
@@ -659,8 +666,12 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
             ),
           ),
           onChanged: (value) {
-            setState(() {
-              _searchQuery = value;
+            _searchDebounce?.cancel();
+            _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+              if (!mounted) return;
+              setState(() {
+                _searchQuery = value;
+              });
             });
           },
         ),
@@ -682,7 +693,7 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
   }
 
   Widget _buildFilterChip(String label, String key) {
-    final bool selected = _activeFilter == key;
+    final bool selected = _activeFilters.contains(key);
     return Padding(
       padding: const EdgeInsets.only(right: 8.0),
       child: ChoiceChip(
@@ -690,8 +701,11 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
         selected: selected,
         onSelected: (_) {
           setState(() {
-            _activeCategory = null;
-            _activeFilter = selected ? null : key;
+            if (selected) {
+              _activeFilters.remove(key);
+            } else {
+              _activeFilters.add(key);
+            }
           });
         },
         selectedColor: Theme.of(context).colorScheme.primary,
@@ -707,101 +721,36 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
 
   void _onCategorySelected(String? key) {
     setState(() {
-      if (_activeCategory == key) {
-        _activeCategory = null;
+      if (key == null || key.trim().isEmpty) return;
+      if (_activeCategories.contains(key)) {
+        _activeCategories.remove(key);
       } else {
-        _activeCategory = key;
+        _activeCategories.add(key);
       }
-      _activeFilter = null;
     });
   }
 
   List<Exercise> _applyExerciseFilters(List<Exercise> all) {
-    Iterable<Exercise> result = all;
+    final activeFilters = <String>[];
+    activeFilters.addAll(_activeFilters);
 
-    if (_activeFilter != null) {
-      switch (_activeFilter) {
-        case 'bodyweight':
-          result = result.where(
-              (e) => e.equipment.toLowerCase() == 'body weight');
-          break;
-        case 'dumbbell':
-          result = result.where(
-              (e) => e.equipment.toLowerCase() == 'dumbbell');
-          break;
-        case 'home':
-          const homeEquip = {
-            'body weight',
-            'band',
-            'yoga mat',
-            'foam roller',
-          };
-          result = result.where(
-            (e) => homeEquip.contains(e.equipment.toLowerCase()),
-          );
-          break;
-        case 'gym':
-          const homeEquip = {
-            'body weight',
-            'band',
-            'yoga mat',
-            'foam roller',
-          };
-          result = result.where(
-            (e) => !homeEquip.contains(e.equipment.toLowerCase()),
-          );
-          break;
-        case 'cardio':
-          result = result
-              .where((e) => e.bodyPart.toLowerCase() == 'cardio');
-          break;
-      }
-    }
-
-    if (_activeCategory != null) {
-      switch (_activeCategory) {
-        case 'chest':
-          result = result
-              .where((e) => e.bodyPart.toLowerCase() == 'chest');
-          break;
-        case 'back':
-          result = result
-              .where((e) => e.bodyPart.toLowerCase() == 'back');
-          break;
-        case 'legs':
-          result = result.where((e) {
-            final bp = e.bodyPart.toLowerCase();
-            return bp == 'upper legs' || bp == 'lower legs';
-          });
-          break;
-        case 'arms':
-          result = result.where((e) {
-            final bp = e.bodyPart.toLowerCase();
-            return bp == 'upper arms' ||
-                bp == 'lower arms' ||
-                bp == 'forearms';
-          });
-          break;
-        case 'abs_core':
-          result = result.where((e) {
-            final bp = e.bodyPart.toLowerCase();
-            return bp == 'waist' || bp == 'abs' || bp == 'core';
-          });
-          break;
+    for (final category in _activeCategories) {
+      if (category.trim().isEmpty) continue;
+      // Map internal category keys to the filter mapper strings.
+      switch (category) {
         case 'cardio_cat':
-          result = result
-              .where((e) => e.bodyPart.toLowerCase() == 'cardio');
+          activeFilters.add('Cardio');
           break;
+        default:
+          activeFilters.add(category);
       }
     }
 
-    if (_searchQuery.trim().isNotEmpty) {
-      final q = _searchQuery.toLowerCase();
-      result = result.where(
-        (e) => e.name.toLowerCase().contains(q),
-      );
-    }
-    return result.toList();
+    return _exerciseRepository.getFilteredExercises(
+      searchQuery: _searchQuery,
+      activeFilters: activeFilters,
+      allLocalExercises: all,
+    );
   }
 }
 
@@ -813,11 +762,11 @@ class _FeaturedProgramConfig {
 }
 
 class _WorkoutCategoryGrid extends StatelessWidget {
-  final String? activeCategory;
+  final Set<String> activeCategories;
   final ValueChanged<String?> onCategorySelected;
 
   const _WorkoutCategoryGrid({
-    required this.activeCategory,
+    required this.activeCategories,
     required this.onCategorySelected,
   });
 
@@ -846,7 +795,7 @@ class _WorkoutCategoryGrid extends StatelessWidget {
       itemBuilder: (context, index) {
         final accent = Theme.of(context).colorScheme.primary;
         final cat = categories[index];
-        final bool selected = activeCategory == cat.key;
+        final bool selected = activeCategories.contains(cat.key);
         return GestureDetector(
           onTap: () => onCategorySelected(cat.key),
           child: Container(
@@ -923,61 +872,91 @@ IconData _iconForCategory(String key) {
 
 class _ExerciseListTile extends StatelessWidget {
   final Exercise exercise;
+  final int index;
 
-  const _ExerciseListTile({required this.exercise});
+  const _ExerciseListTile({required this.exercise, required this.index});
+
+  void _openDetail(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ExerciseDetailPage(exercise: exercise),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      color: const Color(0xFF1C1C1E),
-      margin: const EdgeInsets.only(bottom: 8),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: ListTile(
-        leading: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: SizedBox(
-            width: 60,
-            height: 60,
-            child: CachedNetworkImage(
-              imageUrl: exercise.safeGifUrl,
-              fit: BoxFit.cover,
-              placeholder: (context, url) => const Center(
-                child: SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-              errorWidget: (context, url, error) => const Icon(
-                Icons.image_not_supported_outlined,
-                color: Color(0xFF9E9E9E),
+    final images = const [
+      'assets/img/Workout1.png',
+      'assets/img/Workout2.png',
+      'assets/img/Workout3.png',
+    ];
+    final imagePath = images[index % images.length];
+
+    return InkWell(
+      onTap: () => _openDetail(context),
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+        padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 15),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1C1C1E),
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: const [
+            BoxShadow(color: Colors.black12, blurRadius: 2),
+          ],
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(30),
+              child: Image.asset(
+                imagePath,
+                width: 60,
+                height: 60,
+                fit: BoxFit.cover,
               ),
             ),
-          ),
-        ),
-        title: Text(
-          exercise.displayName,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        subtitle: Text(
-          '${exercise.displayTarget} • ${exercise.displayEquipment}',
-          style: const TextStyle(
-            color: Color(0xFF9E9E9E),
-            fontSize: 12,
-          ),
-        ),
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => ExerciseDetailPage(exercise: exercise),
+            const SizedBox(width: 15),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    exercise.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${exercise.displayTarget} • ${exercise.displayEquipment}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFF9E9E9E),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          );
-        },
+            IconButton(
+              onPressed: () => _openDetail(context),
+              icon: Image.asset(
+                'assets/img/ArrowRight.png',
+                width: 28,
+                height: 28,
+                fit: BoxFit.contain,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

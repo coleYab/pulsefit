@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:gym_app/screens/auth/email_verification_screen.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -53,15 +54,16 @@ class _RegisterPageState extends State<RegisterPage> {
 
       try {
         await cred.user?.sendEmailVerification();
-        setState(() {
-          _info = 'We sent a verification email. Please verify to continue.';
-        });
       } catch (_) {
-        setState(() {
-          _info =
-              'Account created. Please verify your email (we could not send the email automatically).';
-        });
+        // ignore
       }
+
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => EmailVerificationScreen(email: email),
+        ),
+      );
     } on FirebaseAuthException catch (e) {
       setState(() => _error = e.message ?? 'Registration failed');
     } catch (_) {

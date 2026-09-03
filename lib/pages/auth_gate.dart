@@ -8,8 +8,16 @@ import 'package:gym_app/pages/login_page.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
 
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  bool _didStartSync = false;
+  String? _syncUid;
 
   Future<void> _migrateLegacyBoxesIfNeeded(String uid) async {
     final settingsBox = await Hive.openBox('settings_box');
@@ -80,14 +88,14 @@ class AuthGate extends StatelessWidget {
           final uid = snapshot.data!.uid;
           final boxName = 'workout_box_$uid';
 
+          if (_syncUid != uid) {
+            _syncUid = uid;
+            _didStartSync = false;
+          }
+
           return FutureBuilder<Box>(
             future: () async {
               await _migrateLegacyBoxesIfNeeded(uid);
-              try {
-                await SyncService().initialSync();
-              } catch (_) {
-                // ignore sync errors on boot; app remains usable offline
-              }
               return Hive.openBox(boxName);
             }(),
             builder: (context, boxSnap) {
@@ -101,6 +109,17 @@ class AuthGate extends StatelessWidget {
                 return const Scaffold(
                   body: Center(child: Text('Failed to load local data')),
                 );
+              }
+
+              if (!_didStartSync) {
+                _didStartSync = true;
+                Future(() async {
+                  try {
+                    await SyncService().initialSync();
+                  } catch (_) {
+                    // ignore sync errors on boot; app remains usable offline
+                  }
+                });
               }
 
               return ChangeNotifierProvider(

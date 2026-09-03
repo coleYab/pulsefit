@@ -38,14 +38,22 @@ class ExerciseRepository {
             .cast<Map>()
             .map((e) => Exercise.fromJson(Map<String, dynamic>.from(e)))
             .toList();
-        _inMemoryCache = list;
-        return list;
+
+        // Guard against the ExerciseDB default-limit trap.
+        // If we accidentally cached only a tiny subset, treat it as corrupted.
+        if (list.length >= 100) {
+          _inMemoryCache = list;
+          return list;
+        }
+
+        await box.delete(_cacheKey);
       } catch (_) {
         // If cache is corrupted, fall through to refetch.
+        await box.delete(_cacheKey);
       }
     }
 
-    final fetched = await _apiService.fetchAllExercises();
+    final fetched = await _apiService.fetchAllExercises(totalLimit: 1500);
     _inMemoryCache = fetched;
 
     await box.put(
@@ -94,6 +102,71 @@ class ExerciseRepository {
     return source
         .where((e) => e.name.toLowerCase().contains(lower))
         .toList();
+  }
+
+  List<Exercise> getFilteredExercises({
+    required String searchQuery,
+    required List<String> activeFilters,
+    required List<Exercise> allLocalExercises,
+  }) {
+    final q = searchQuery.trim().toLowerCase();
+
+    return allLocalExercises.where((exercise) {
+      final name = exercise.name.toLowerCase();
+      final equipment = exercise.equipment.toLowerCase();
+      final bodyPart = exercise.bodyPart.toLowerCase();
+      final target = exercise.target.toLowerCase();
+
+      final matchesSearch = q.isEmpty || name.contains(q);
+      if (!matchesSearch) return false;
+
+      if (activeFilters.isEmpty) return true;
+
+      for (final raw in activeFilters) {
+        final f = raw.trim().toLowerCase();
+        if (f.isEmpty) continue;
+
+        final passes = switch (f) {
+          // Equipment
+          'bodyweight' || 'body weight' => equipment == 'body weight',
+          'dumbbell' => equipment == 'dumbbell',
+          'barbell' => equipment == 'barbell',
+
+          // Location (custom logic)
+          'home' => const {
+              'body weight',
+              'resistance band',
+              'assisted',
+              'medicine ball',
+            }.contains(equipment),
+          'gym' => const {
+              'barbell',
+              'cable',
+              'leverage machine',
+              'smith machine',
+            }.contains(equipment),
+
+          // Body Part
+          'arms' => const {'upper arms', 'lower arms'}.contains(bodyPart) ||
+              const {'biceps', 'triceps', 'forearms'}.contains(target),
+          'chest' => bodyPart == 'chest',
+          'cardio' => bodyPart == 'cardio' || target == 'cardiovascular system',
+          'legs' => const {'upper legs', 'lower legs'}.contains(bodyPart),
+
+          // Existing app chips
+          'abs_core' || 'abs/core' || 'abs' || 'core' =>
+            const {'waist', 'abs', 'core'}.contains(bodyPart),
+          'back' => bodyPart == 'back',
+
+          // Unknown filter key: ignore
+          _ => true,
+        };
+
+        if (!passes) return false;
+      }
+
+      return true;
+    }).toList();
   }
 
   List<Exercise> filterByEquipment(List<Exercise> source, String equipment) {

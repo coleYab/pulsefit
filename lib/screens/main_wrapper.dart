@@ -15,6 +15,20 @@ class MainWrapper extends StatefulWidget {
 }
 
 class _MainWrapperState extends State<MainWrapper> {
+  bool _didInitIndex = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_didInitIndex) return;
+    _didInitIndex = true;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<NavigationController>().setIndex(0);
+    });
+  }
+
   String _titleForIndex(int index) {
     switch (index) {
       case 0:

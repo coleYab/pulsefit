@@ -41,7 +41,6 @@ dependencies:
   cached_network_image: ^3.3.1
   flutter_dotenv: ^5.1.0
   uuid: ^4.5.1
-  lottie: ^3.1.0
   lottie: ^3.1.2
 
   # The following adds the Cupertino Icons font to your application.
@@ -81,7 +80,7 @@ flutter:
     - assets/fonts/
     - assets/categories/
     - assets/img/
-    - assets/animations/waiting.lottie
+    - assets/animations/
 
   fonts:
     - family: Inter

@@ -203,7 +203,7 @@ class _HomePageState extends State<HomePage> {
                                   const SizedBox(height: 4),
                               itemBuilder: (context, index) {
                                 final ex = filtered[index];
-                                return _ExerciseListTile(exercise: ex);
+                                return _ExerciseListTile(exercise: ex, index: index);
                               },
                             ),
                         ]
@@ -807,69 +807,91 @@ IconData _iconForCategory(String key) {
 
 class _ExerciseListTile extends StatelessWidget {
   final Exercise exercise;
+  final int index;
 
-  const _ExerciseListTile({required this.exercise});
+  const _ExerciseListTile({required this.exercise, required this.index});
+
+  void _openDetail(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ExerciseDetailPage(exercise: exercise),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      color: const Color(0xFF1C1C1E),
-      margin: const EdgeInsets.only(bottom: 8),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: ListTile(
-        leading: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: SizedBox(
-            width: 60,
-            height: 60,
-            child: CachedNetworkImage(
-              imageUrl: exercise.safeGifUrl,
-              fit: BoxFit.cover,
-              placeholder: (context, url) => const Center(
-                child: SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-              errorWidget: (context, url, error) => const Icon(
-                Icons.image_not_supported_outlined,
-                color: Color(0xFF9E9E9E),
+    final images = const [
+      'assets/img/Workout1.png',
+      'assets/img/Workout2.png',
+      'assets/img/Workout3.png',
+    ];
+    final imagePath = images[index % images.length];
+
+    return InkWell(
+      onTap: () => _openDetail(context),
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+        padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 15),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1C1C1E),
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: const [
+            BoxShadow(color: Colors.black12, blurRadius: 2),
+          ],
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(30),
+              child: Image.asset(
+                imagePath,
+                width: 60,
+                height: 60,
+                fit: BoxFit.cover,
               ),
             ),
-          ),
-        ),
-        title: Text(
-          exercise.displayName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        subtitle: Text(
-          '${exercise.displayTarget} • ${exercise.displayEquipment}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Color(0xFF9E9E9E),
-            fontSize: 12,
-          ),
-        ),
-        trailing: const Icon(
-          Icons.chevron_right,
-          color: Color(0xFF9E9E9E),
-        ),
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => ExerciseDetailPage(exercise: exercise),
+            const SizedBox(width: 15),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    exercise.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${exercise.displayTarget} • ${exercise.displayEquipment}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFF9E9E9E),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          );
-        },
+            IconButton(
+              onPressed: () => _openDetail(context),
+              icon: Image.asset(
+                'assets/img/ArrowRight.png',
+                width: 26,
+                height: 26,
+                fit: BoxFit.contain,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

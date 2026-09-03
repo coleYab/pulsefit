@@ -1,9 +1,8 @@
 import 'dart:async';
 
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:lottie/lottie.dart';
 
 class EmailVerificationScreen extends StatefulWidget {
@@ -17,100 +16,83 @@ class EmailVerificationScreen extends StatefulWidget {
 
 class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
   Timer? _timer;
+  Timer? _resendTimer;
   bool _isVerified = false;
-  bool _hasWaitingAnim = false;
-  bool _hasSuccessAnim = false;
   bool _sending = false;
+  bool _canResend = true;
+  int _resendSecondsLeft = 0;
   String? _error;
 
-  static const String _waitingAsset =
-      'assets/animations/waiting_character.json';
-  static const String _successAsset = 'assets/animations/success_check.json';
+  static const String _waitingAsset = 'assets/animations/waiting.json';
 
   @override
   void initState() {
     super.initState();
 
-    _initAssets();
+    WidgetsBinding.instance.addObserver(_lifecycleObserver);
     _startPolling();
   }
 
-  Future<void> _initAssets() async {
-    final waiting = await _assetExists(_waitingAsset);
-    final success = await _assetExists(_successAsset);
-
-    if (!mounted) return;
-    setState(() {
-      _hasWaitingAnim = waiting;
-      _hasSuccessAnim = success;
-    });
-  }
-
-  Future<bool> _assetExists(String path) async {
-    try {
-      await rootBundle.load(path);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  void _startPolling() {
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 3), (_) async {
-      try {
-        await FirebaseAuth.instance.currentUser?.reload();
-      } catch (_) {
-        return;
+  late final WidgetsBindingObserver _lifecycleObserver = _EmailVerifyLifecycle(
+    onResumed: () async {
+      if (_isVerified) return;
+      await _checkOnceAndMaybeFinish();
+      if (!_isVerified) {
+        _startPolling();
       }
+    },
+  );
 
-      final verified = FirebaseAuth.instance.currentUser?.emailVerified == true;
-      if (verified && !_isVerified) {
-        _timer?.cancel();
-        if (!mounted) return;
-
-        setState(() {
-          _isVerified = true;
-        });
-
-        Future.delayed(const Duration(milliseconds: 1500), () {
-          if (!mounted) return;
-          context.go('/home');
-        });
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _manualRefresh() async {
-    setState(() => _error = null);
-
+  Future<void> _checkOnceAndMaybeFinish() async {
     try {
       await FirebaseAuth.instance.currentUser?.reload();
     } catch (_) {
       return;
     }
 
+    final verified = FirebaseAuth.instance.currentUser?.emailVerified == true;
+    if (!verified || _isVerified) return;
+
+    _timer?.cancel();
     if (!mounted) return;
 
-    final verified = FirebaseAuth.instance.currentUser?.emailVerified == true;
-    if (verified) {
-      _timer?.cancel();
-      setState(() {
-        _isVerified = true;
-      });
-      await Future.delayed(const Duration(milliseconds: 1500));
-      if (!mounted) return;
-      context.go('/home');
+    setState(() {
+      _isVerified = true;
+    });
+
+    try {
+      await FirebaseAuth.instance.currentUser?.getIdToken(true);
+    } catch (_) {
+      // ignore
     }
+
+    await Future.delayed(const Duration(milliseconds: 1500));
+    if (!mounted) return;
+    context.go('/home');
+  }
+
+  void _startPolling() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 3), (_) async {
+      await _checkOnceAndMaybeFinish();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _resendTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(_lifecycleObserver);
+    super.dispose();
+  }
+
+  Future<void> _manualRefresh() async {
+    setState(() => _error = null);
+    await _checkOnceAndMaybeFinish();
   }
 
   Future<void> _resendEmail() async {
+    if (!_canResend) return;
     setState(() {
       _sending = true;
       _error = null;
@@ -129,7 +111,31 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       setState(() => _error = 'Failed to send verification email');
     } finally {
       if (mounted) {
-        setState(() => _sending = false);
+        setState(() {
+          _sending = false;
+          _canResend = false;
+          _resendSecondsLeft = 30;
+        });
+
+        _resendTimer?.cancel();
+        _resendTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+          if (!mounted) {
+            t.cancel();
+            return;
+          }
+
+          if (_resendSecondsLeft <= 1) {
+            t.cancel();
+            setState(() {
+              _resendSecondsLeft = 0;
+              _canResend = true;
+            });
+          } else {
+            setState(() {
+              _resendSecondsLeft -= 1;
+            });
+          }
+        });
       }
     }
   }
@@ -142,12 +148,12 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
   Widget build(BuildContext context) {
     final email = widget.email ?? FirebaseAuth.instance.currentUser?.email;
 
-    final headline = _isVerified ? "You're in. Let's work." : 'Just checking the list...';
+    final headline = _isVerified ? "You're in." : 'Waiting for the signal...';
     final subtext = _isVerified
         ? 'Preparing your dashboard.'
         : (email == null || email.isEmpty
-            ? 'We sent a link to your email. Tap it to start training.'
-            : 'We sent a link to $email. Tap it to start training.');
+            ? 'We sent a link to your email. Tap it to join the club.'
+            : 'We sent a link to $email. Tap it to join the club.');
 
     return Scaffold(
       backgroundColor: const Color(0xFF121212),
@@ -199,7 +205,11 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                         TextButton(
                           onPressed: _sending ? null : _resendEmail,
                           child: Text(
-                            _sending ? 'Sending...' : 'Resend email',
+                            _sending
+                                ? 'Sending...'
+                                : (_canResend
+                                    ? 'Resend email'
+                                    : 'Resend in ${_resendSecondsLeft}s'),
                           ),
                         ),
                     ],
@@ -209,12 +219,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
               if (!_isVerified)
                 TextButton(
                   onPressed: _manualRefresh,
-                  child: const Text('I verified it'),
-                ),
-              if (!_isVerified)
-                TextButton(
-                  onPressed: _signOut,
-                  child: const Text('Sign out'),
+                  child: const Text('I verified my email'),
                 ),
             ],
           ),
@@ -225,13 +230,6 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
 
   Widget _buildAnimation() {
     if (_isVerified) {
-      if (_hasSuccessAnim) {
-        return Lottie.asset(
-          _successAsset,
-          repeat: false,
-        );
-      }
-
       return const Center(
         child: Icon(
           Icons.check_circle,
@@ -241,15 +239,29 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       );
     }
 
-    if (_hasWaitingAnim) {
-      return Lottie.asset(
-        _waitingAsset,
-        repeat: true,
-      );
-    }
-
-    return const Center(
-      child: CircularProgressIndicator(),
+    return Lottie.asset(
+      _waitingAsset,
+      repeat: true,
+      fit: BoxFit.contain,
+      errorBuilder: (context, error, stackTrace) {
+        debugPrint('[EmailVerificationScreen] Lottie failed: $error');
+        return const Center(
+          child: CircularProgressIndicator(),
+        );
+      },
     );
+  }
+}
+
+class _EmailVerifyLifecycle with WidgetsBindingObserver {
+  final Future<void> Function() onResumed;
+
+  _EmailVerifyLifecycle({required this.onResumed});
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      onResumed();
+    }
   }
 }

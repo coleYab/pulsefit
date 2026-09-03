@@ -31,21 +31,68 @@ class ExerciseApiService {
     };
   }
 
-  Future<List<Exercise>> fetchAllExercises({int limit = 1300}) async {
+  Future<List<Exercise>> fetchAllExercises({int totalLimit = 1500}) async {
     if (_baseUrl.isEmpty) {
       throw StateError('EXERCISEDB_BASE_URL is not set in .env');
     }
 
-    final uri = Uri.parse('$_baseUrl/exercises?limit=$limit');
-    final response = await _client.get(uri, headers: _headers);
+    // ExerciseDB is commonly paginated. Some deployments ignore very large
+    // limits and return a small default page (often 10). We page using offset.
+    const pageSize = 50;
+    final results = <Exercise>[];
+    final seenIds = <String>{};
+    var offset = 0;
+    var pages = 0;
+    const maxPages = 200;
 
-    if (response.statusCode != 200) {
-      throw Exception('Failed to load exercises: ${response.statusCode}');
+    while (results.length < totalLimit && pages < maxPages) {
+      final remaining = totalLimit - results.length;
+      final take = remaining < pageSize ? remaining : pageSize;
+
+      final uri = Uri.parse('$_baseUrl/exercises?limit=$take&offset=$offset');
+      final response = await _client.get(uri, headers: _headers);
+
+      if (response.statusCode != 200) {
+        throw Exception('Failed to load exercises: ${response.statusCode}');
+      }
+
+      final decoded = json.decode(response.body);
+      final List<dynamic> data;
+      if (decoded is List) {
+        data = decoded;
+      } else if (decoded is Map && decoded['results'] is List) {
+        data = decoded['results'] as List<dynamic>;
+      } else {
+        throw Exception('Unexpected ExerciseDB response shape');
+      }
+
+      if (data.isEmpty) {
+        break;
+      }
+
+      final exercises = data
+          .map((e) => Exercise.fromJson(e as Map<String, dynamic>))
+          .where((e) => e.id.isNotEmpty)
+          .toList();
+
+      var added = 0;
+      for (final ex in exercises) {
+        if (seenIds.add(ex.id)) {
+          results.add(ex);
+          added++;
+          if (results.length >= totalLimit) break;
+        }
+      }
+
+      // If we couldn't add anything new, stop to avoid infinite loops.
+      if (added == 0) {
+        break;
+      }
+
+      offset += data.length;
+      pages++;
     }
 
-    final List<dynamic> data = json.decode(response.body) as List<dynamic>;
-    return data
-        .map((e) => Exercise.fromJson(e as Map<String, dynamic>))
-        .toList();
+    return results;
   }
 }
