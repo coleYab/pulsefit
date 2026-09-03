@@ -32,6 +32,9 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
   Future<Map<String, PlanSchedule>>? _schedulesFuture;
   bool _showLibrary = true;
   String _searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _equipmentSearchController =
+      TextEditingController();
   final Set<String> _activeFilters = <String>{};
   final Set<String> _activeCategories = <String>{};
   Timer? _searchDebounce;
@@ -54,6 +57,8 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _searchController.dispose();
+    _equipmentSearchController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -77,10 +82,10 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Unable to load Workout Hub',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                   ),
@@ -88,7 +93,12 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                 const SizedBox(height: 12),
                 Text(
                   snapshot.error.toString(),
-                  style: const TextStyle(color: Color(0xFF9E9E9E)),
+                  style: TextStyle(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.65),
+                  ),
                 ),
                 const SizedBox(height: 16),
                 ElevatedButton(
@@ -112,7 +122,10 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
           backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           floatingActionButton: _showScrollToTop
               ? FloatingActionButton.small(
-                  backgroundColor: const Color(0xFF1E1E1E),
+                  backgroundColor:
+                      Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFF1E1E1E)
+                          : Theme.of(context).colorScheme.primary,
                   foregroundColor: Colors.white,
                   onPressed: () {
                     _scrollController.animateTo(
@@ -132,13 +145,13 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                 sliver: SliverList(
                   delegate: SliverChildListDelegate(
                     [
-                      _buildCommandBar(),
+                      _buildCommandBar(allExercises),
                       const SizedBox(height: 16),
                       if (_showLibrary) ...[
-                        const Text(
+                        Text(
                           'Browse by category',
                           style: TextStyle(
-                            color: Colors.white,
+                            color: Theme.of(context).colorScheme.onSurface,
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
                           ),
@@ -151,8 +164,8 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                         const SizedBox(height: 16),
                         Text(
                           'Exercises (${filtered.length}/${allExercises.length})',
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurface,
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
                           ),
@@ -166,14 +179,17 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
               ),
               if (_showLibrary)
                 if (filtered.isEmpty)
-                  const SliverToBoxAdapter(
+                  SliverToBoxAdapter(
                     child: Padding(
-                      padding: EdgeInsets.only(top: 32.0),
+                      padding: const EdgeInsets.only(top: 32.0),
                       child: Center(
                         child: Text(
                           'No exercises match your filters yet.',
                           style: TextStyle(
-                            color: Color(0xFF9E9E9E),
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurface
+                                .withValues(alpha: 0.65),
                           ),
                         ),
                       ),
@@ -237,10 +253,10 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Featured programs',
               style: TextStyle(
-                color: Colors.white,
+                color: Theme.of(context).colorScheme.onSurface,
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
               ),
@@ -258,10 +274,17 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                     width: 220,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1C1C1E),
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFF1C1C1E)
+                          : Theme.of(context).cardColor,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: const Color(0xFF2C2C2E),
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? const Color(0xFF2C2C2E)
+                            : Theme.of(context)
+                                .colorScheme
+                                .onSurface
+                                .withValues(alpha: 0.12),
                       ),
                     ),
                     child: Column(
@@ -272,8 +295,8 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                           prog.title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurface,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -282,8 +305,11 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                           prog.level,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFF9E9E9E),
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurface
+                                .withValues(alpha: 0.65),
                             fontSize: 12,
                           ),
                         ),
@@ -305,10 +331,10 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
               ),
             ),
             const SizedBox(height: 24),
-            const Text(
+            Text(
               'My routines',
               style: TextStyle(
-                color: Colors.white,
+                color: Theme.of(context).colorScheme.onSurface,
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
               ),
@@ -346,10 +372,10 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
+                    Text(
                       'Create new routine',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: Theme.of(context).colorScheme.onSurface,
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                       ),
@@ -364,14 +390,14 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
             ),
             const SizedBox(height: 16),
             if (plans.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(top: 16.0),
-                child: Center(
-                  child: Text(
-                    'No routines yet. Create one to get started.',
-                    style: TextStyle(
-                      color: Color(0xFF9E9E9E),
-                    ),
+              Center(
+                child: Text(
+                  'No routines yet. Create one to get started.',
+                  style: TextStyle(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.65),
                   ),
                 ),
               )
@@ -394,7 +420,9 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                           : _formatScheduleSummary(schedule);
 
                       return Card(
-                        color: const Color(0xFF1E1E1E),
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? const Color(0xFF1E1E1E)
+                            : Theme.of(context).cardColor,
                         margin: const EdgeInsets.only(bottom: 8),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -414,8 +442,8 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                           },
                           title: Text(
                             plan.name,
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -423,8 +451,11 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                             scheduleText == null
                                 ? '${plan.exerciseCount} exercises • Est. $estMinutes mins'
                                 : '${plan.exerciseCount} exercises • $scheduleText',
-                            style: const TextStyle(
-                              color: Color(0xFF9E9E9E),
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurface
+                                  .withValues(alpha: 0.65),
                               fontSize: 12,
                             ),
                           ),
@@ -436,7 +467,10 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                                 icon: Icon(
                                   Icons.calendar_month,
                                   color: schedule == null
-                                      ? const Color(0xFF9E9E9E)
+                                      ? Theme.of(context)
+                                          .colorScheme
+                                          .onSurface
+                                          .withValues(alpha: 0.55)
                                       : const Color(0xFF84F800),
                                   size: 20,
                                 ),
@@ -518,7 +552,9 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF1C1C1E),
+      backgroundColor: Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFF1C1C1E)
+          : Theme.of(context).cardColor,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -611,15 +647,37 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
     }
   }
 
-  Widget _buildCommandBar() {
+  Widget _buildCommandBar(List<Exercise> allExercises) {
     final accent = Theme.of(context).colorScheme.primary;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark
+        ? const Color(0xFF1C1C1E)
+        : const Color(0xFFF7F8F8);
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final onSurfaceMuted = onSurface.withValues(alpha: 0.65);
+
+    final equipmentOptions = allExercises
+        .map((e) => e.equipment.trim().toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
+
+    const quickEquipment = <String, String>{
+      'body weight': 'Bodyweight',
+      'dumbbell': 'Dumbbell',
+      'barbell': 'Barbell',
+      'cable': 'Cable',
+      'resistance band': 'Resistance Band',
+      'kettlebell': 'Kettlebell',
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
           decoration: BoxDecoration(
-            color: const Color(0xFF1C1C1E),
+            color: surface,
             borderRadius: BorderRadius.circular(20),
           ),
           padding: const EdgeInsets.all(4),
@@ -638,16 +696,14 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                       horizontal: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: _showLibrary
-                          ? accent
-                          : Colors.transparent,
+                      color: _showLibrary ? accent : Colors.transparent,
                       borderRadius: BorderRadius.circular(16),
                     ),
                     alignment: Alignment.center,
                     child: Text(
                       'Browse library',
                       style: TextStyle(
-                        color: _showLibrary ? Colors.white : Colors.white,
+                        color: isDark ? Colors.white : onSurface,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
@@ -669,16 +725,14 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                       horizontal: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: !_showLibrary
-                          ? accent
-                          : Colors.transparent,
+                      color: !_showLibrary ? accent : Colors.transparent,
                       borderRadius: BorderRadius.circular(16),
                     ),
                     alignment: Alignment.center,
-                    child: Text(
+                    child: const Text(
                       'My plans',
                       style: TextStyle(
-                        color: !_showLibrary ? Colors.white : Colors.white,
+                        color: Colors.white,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
@@ -690,50 +744,79 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        TextField(
-          style: const TextStyle(color: Colors.white),
-          decoration: InputDecoration(
-            hintText: _showLibrary
-                ? 'Search 1300+ exercises...'
-                : 'Search in your routines...',
-            hintStyle: const TextStyle(color: Color(0xFF9E9E9E)),
-            prefixIcon: const Icon(Icons.search, color: Color(0xFF9E9E9E)),
-            filled: true,
-            fillColor: const Color(0xFF1C1C1E),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide.none,
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _searchController,
+                style: TextStyle(color: onSurface),
+                decoration: InputDecoration(
+                  hintText: _showLibrary
+                      ? 'Search 1300+ exercises...'
+                      : 'Search in your routines...',
+                  hintStyle: TextStyle(color: onSurfaceMuted),
+                  prefixIcon: Icon(Icons.search, color: onSurfaceMuted),
+                  suffixIcon: IconButton(
+                    tooltip: 'Search',
+                    icon: Icon(Icons.arrow_forward, color: onSurfaceMuted),
+                    onPressed: () {
+                      FocusScope.of(context).unfocus();
+                      setState(() {
+                        _searchQuery = _searchController.text;
+                      });
+                    },
+                  ),
+                  filled: true,
+                  fillColor: surface,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) {
+                  FocusScope.of(context).unfocus();
+                  setState(() {
+                    _searchQuery = _searchController.text;
+                  });
+                },
+              ),
             ),
-          ),
-          onChanged: (value) {
-            _searchDebounce?.cancel();
-            _searchDebounce = Timer(const Duration(milliseconds: 300), () {
-              if (!mounted) return;
-              setState(() {
-                _searchQuery = value;
-              });
-            });
-          },
+            const SizedBox(width: 10),
+            Container(
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: IconButton(
+                tooltip: 'Filters',
+                icon: Icon(Icons.tune, color: isDark ? Colors.white : onSurface),
+                onPressed: () => _showEquipmentFilterSheet(equipmentOptions),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 12),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              _buildFilterChip('Bodyweight', 'bodyweight'),
-              _buildFilterChip('Dumbbell', 'dumbbell'),
-              _buildFilterChip('Home', 'home'),
-              _buildFilterChip('Gym', 'gym'),
-              _buildFilterChip('Cardio', 'cardio'),
-            ],
+        if (_showLibrary)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final entry in quickEquipment.entries)
+                  _buildEquipmentChip(entry.value, entry.key),
+              ],
+            ),
           ),
-        ),
       ],
     );
   }
 
-  Widget _buildFilterChip(String label, String key) {
+  Widget _buildEquipmentChip(String label, String equipmentKey) {
+    final key = 'equip:$equipmentKey';
     final bool selected = _activeFilters.contains(key);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final onSurfaceMuted = onSurface.withValues(alpha: 0.65);
     return Padding(
       padding: const EdgeInsets.only(right: 8.0),
       child: ChoiceChip(
@@ -750,11 +833,360 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
         },
         selectedColor: Theme.of(context).colorScheme.primary,
         labelStyle: TextStyle(
-          color: selected ? Colors.white : Colors.white,
+          color: selected
+              ? Colors.white
+              : (isDark ? Colors.white : onSurfaceMuted),
           fontSize: 12,
           fontWeight: FontWeight.w600,
         ),
-        backgroundColor: const Color(0xFF1C1C1E),
+        backgroundColor: Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFF1C1C1E)
+            : Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
+      ),
+    );
+  }
+
+  Future<void> _showEquipmentFilterSheet(List<String> equipmentOptions) async {
+    final selected = <String>{};
+    for (final f in _activeFilters) {
+      if (f.startsWith('equip:')) {
+        selected.add(f.substring(6));
+      }
+    }
+
+    _equipmentSearchController.text = '';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            final onSurface = Theme.of(context).colorScheme.onSurface;
+
+            IconData iconForSection(String title) {
+              switch (title) {
+                case 'Free Weights':
+                  return Icons.fitness_center;
+                case 'Machines':
+                  return Icons.precision_manufacturing;
+                case 'Accessories':
+                  return Icons.extension;
+                case 'Cardio':
+                  return Icons.directions_run;
+                default:
+                  return Icons.category;
+              }
+            }
+
+            Map<String, List<String>> buildGroups(List<String> options) {
+              final freeWeights = <String>[];
+              final machines = <String>[];
+              final accessories = <String>[];
+              final cardio = <String>[];
+              final other = <String>[];
+
+              for (final eq in options) {
+                if (eq.contains('dumbbell') ||
+                    eq.contains('barbell') ||
+                    eq.contains('kettlebell') ||
+                    eq.contains('ez') ||
+                    eq.contains('trap bar') ||
+                    eq.contains('weighted') ||
+                    eq.contains('plate')) {
+                  freeWeights.add(eq);
+                } else if (eq.contains('machine') ||
+                    eq.contains('cable') ||
+                    eq.contains('leverage') ||
+                    eq.contains('smith')) {
+                  machines.add(eq);
+                } else if (eq.contains('treadmill') ||
+                    eq.contains('bike') ||
+                    eq.contains('skierg') ||
+                    eq.contains('ergometer') ||
+                    eq.contains('cardio') ||
+                    eq.contains('stepmill')) {
+                  cardio.add(eq);
+                } else if (eq.contains('band') ||
+                    eq.contains('rope') ||
+                    eq.contains('medicine ball') ||
+                    eq.contains('stability ball') ||
+                    eq.contains('wheel roller') ||
+                    eq.contains('tire') ||
+                    eq.contains('hammer') ||
+                    eq.contains('assisted')) {
+                  accessories.add(eq);
+                } else {
+                  other.add(eq);
+                }
+              }
+
+              final map = <String, List<String>>{};
+              if (freeWeights.isNotEmpty) map['Free Weights'] = freeWeights;
+              if (machines.isNotEmpty) map['Machines'] = machines;
+              if (accessories.isNotEmpty) map['Accessories'] = accessories;
+              if (cardio.isNotEmpty) map['Cardio'] = cardio;
+              if (other.isNotEmpty) map['Other'] = other;
+              return map;
+            }
+
+            final sheetCardColor = isDark
+                ? const Color(0xFF1C1C1E)
+                : Theme.of(context).cardColor;
+
+            final pillBorder = isDark
+                ? const Color(0xFF2C2C2E)
+                : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.12);
+
+            final pillBg = isDark
+                ? const Color(0xFF2C2C2E)
+                : const Color(0xFFF7F8F8);
+
+            final searchQuery =
+                _equipmentSearchController.text.trim().toLowerCase();
+            final visibleOptions = searchQuery.isEmpty
+                ? equipmentOptions
+                : equipmentOptions
+                    .where((e) => e.toLowerCase().contains(searchQuery))
+                    .toList();
+            final groups = buildGroups(visibleOptions);
+
+            return SafeArea(
+              child: Container(
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: sheetCardColor,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Colors.black26,
+                      blurRadius: 18,
+                      offset: Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.of(context).size.height * 0.7,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Equipment',
+                        style: TextStyle(
+                          color: onSurface,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _equipmentSearchController,
+                        onChanged: (_) => setModalState(() {}),
+                        decoration: InputDecoration(
+                          hintText: 'Search equipment...',
+                          prefixIcon: const Icon(Icons.search),
+                          filled: true,
+                          fillColor: pillBg,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: pillBorder),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: pillBorder),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (selected.isNotEmpty) ...[
+                        Text(
+                          'Active filters',
+                          style: TextStyle(
+                            color: onSurface.withValues(alpha: 0.7),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        // Build a stable, sorted list so Wrap children is List<Widget>.
+                        Builder(
+                          builder: (context) {
+                            final sortedSelected = selected.toList()..sort();
+                            return Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: sortedSelected.map((eq) {
+                                return InputChip(
+                                  label: Text(_capitalize(eq)),
+                                  onDeleted: () {
+                                    setModalState(() {
+                                      selected.remove(eq);
+                                    });
+                                  },
+                                );
+                              }).toList(),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      Expanded(
+                        child: ListView(
+                          children: [
+                            for (final entry in groups.entries) ...[
+                              Row(
+                                children: [
+                                  Icon(
+                                    iconForSection(entry.key),
+                                    size: 16,
+                                    color:
+                                        onSurface.withValues(alpha: 0.75),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    entry.key,
+                                    style: TextStyle(
+                                      color: onSurface,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 10,
+                                children: [
+                                  for (final eq in entry.value)
+                                    FilterChip(
+                                      label: Text(_capitalize(eq)),
+                                      selected: selected.contains(eq),
+                                      onSelected: (v) {
+                                        setModalState(() {
+                                          if (v) {
+                                            selected.add(eq);
+                                          } else {
+                                            selected.remove(eq);
+                                          }
+                                        });
+                                      },
+                                      showCheckmark: true,
+                                      checkmarkColor: Colors.white,
+                                      selectedColor:
+                                          Theme.of(context).colorScheme.primary,
+                                      backgroundColor: pillBg,
+                                      side: BorderSide(color: pillBorder),
+                                      labelStyle: TextStyle(
+                                        color: selected.contains(eq)
+                                            ? Colors.white
+                                            : onSurface,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 18),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () {
+                                setModalState(selected.clear);
+                              },
+                              child: const Text('Clear'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: () {
+                                FocusScope.of(context).unfocus();
+                                setState(() {
+                                  _activeFilters.removeWhere((f) =>
+                                      f.toLowerCase().startsWith('equip:'));
+                                  for (final eq in selected) {
+                                    _activeFilters.add('equip:$eq');
+                                  }
+                                });
+                                Navigator.of(context).pop();
+                              },
+                              child: const Text('Apply'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  String _capitalize(String input) {
+    if (input.isEmpty) return input;
+    return input
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .map((word) {
+      if (word.length == 1) return word.toUpperCase();
+      return word[0].toUpperCase() + word.substring(1);
+    }).join(' ');
+  }
+
+  Widget _buildFilterChip(String label, String key) {
+    final bool selected = _activeFilters.contains(key);
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final baseTextColor = Theme.of(context).textTheme.bodyMedium?.color ??
+        onSurface;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8.0),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: (_) {
+          setState(() {
+            if (selected) {
+              _activeFilters.remove(key);
+            } else {
+              _activeFilters.add(key);
+            }
+          });
+        },
+        selectedColor: Theme.of(context).colorScheme.primary,
+        labelStyle: TextStyle(
+          color: selected ? Colors.white : baseTextColor,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+        backgroundColor: Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFF1C1C1E)
+            : Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
       ),
     );
   }
@@ -940,7 +1372,9 @@ class _ExerciseListTile extends StatelessWidget {
         margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
         padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 15),
         decoration: BoxDecoration(
-          color: const Color(0xFF1C1C1E),
+          color: Theme.of(context).brightness == Brightness.dark
+              ? const Color(0xFF1C1C1E)
+              : Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(20),
           boxShadow: const [
             BoxShadow(color: Colors.black12, blurRadius: 2),
@@ -969,8 +1403,8 @@ class _ExerciseListTile extends StatelessWidget {
                     exercise.displayName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
@@ -980,8 +1414,11 @@ class _ExerciseListTile extends StatelessWidget {
                     '${exercise.displayTarget} • ${exercise.displayEquipment}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF9E9E9E),
+                    style: TextStyle(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .onSurface
+                          .withValues(alpha: 0.65),
                       fontSize: 12,
                     ),
                   ),

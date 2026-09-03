@@ -136,6 +136,25 @@ class ExerciseRepository {
   }) {
     final q = searchQuery.trim().toLowerCase();
 
+    final equipmentFilters = <String>[];
+    final otherFilters = <String>[];
+    for (final raw in activeFilters) {
+      final f = raw.trim().toLowerCase();
+      if (f.isEmpty) continue;
+
+      final isEquipment =
+          f.startsWith('equip:') ||
+          f == 'bodyweight' ||
+          f == 'body weight' ||
+          f == 'dumbbell' ||
+          f == 'barbell';
+      if (isEquipment) {
+        equipmentFilters.add(f);
+      } else {
+        otherFilters.add(f);
+      }
+    }
+
     return allLocalExercises.where((exercise) {
       final name = exercise.name.toLowerCase();
       final equipment = exercise.equipment.toLowerCase();
@@ -145,18 +164,24 @@ class ExerciseRepository {
       final matchesSearch = q.isEmpty || name.contains(q);
       if (!matchesSearch) return false;
 
-      if (activeFilters.isEmpty) return true;
+      if (equipmentFilters.isEmpty && otherFilters.isEmpty) return true;
 
-      for (final raw in activeFilters) {
-        final f = raw.trim().toLowerCase();
-        if (f.isEmpty) continue;
+      if (equipmentFilters.isNotEmpty) {
+        final matchesAnyEquipment = equipmentFilters.any((f) {
+          if (f == 'bodyweight' || f == 'body weight') {
+            return equipment == 'body weight';
+          }
+          if (f == 'dumbbell') return equipment == 'dumbbell';
+          if (f == 'barbell') return equipment == 'barbell';
+          if (f.startsWith('equip:')) return equipment == f.substring(6);
+          return false;
+        });
 
+        if (!matchesAnyEquipment) return false;
+      }
+
+      for (final f in otherFilters) {
         final passes = switch (f) {
-          // Equipment
-          'bodyweight' || 'body weight' => equipment == 'body weight',
-          'dumbbell' => equipment == 'dumbbell',
-          'barbell' => equipment == 'barbell',
-
           // Location (custom logic)
           'home' => const {
               'body weight',
@@ -171,17 +196,43 @@ class ExerciseRepository {
               'smith machine',
             }.contains(equipment),
 
-          // Body Part
-          'arms' => const {'upper arms', 'lower arms'}.contains(bodyPart) ||
-              const {'biceps', 'triceps', 'forearms'}.contains(target),
-          'chest' => bodyPart == 'chest',
-          'cardio' => bodyPart == 'cardio' || target == 'cardiovascular system',
-          'legs' => const {'upper legs', 'lower legs'}.contains(bodyPart),
+          // Body Part / Category
+          // Prefer target-based mapping (from ExerciseDB targetList),
+          // with bodyPart fallback for safety.
+          'chest' => const {
+                'pectorals',
+                'serratus anterior',
+              }.contains(target) ||
+              bodyPart == 'chest',
+          'back' => const {
+                'lats',
+                'traps',
+                'upper back',
+                'levator scapulae',
+                'spine',
+              }.contains(target) ||
+              bodyPart == 'back',
+          'legs' => const {
+                'quads',
+                'hamstrings',
+                'glutes',
+                'calves',
+                'adductors',
+                'abductors',
+              }.contains(target) ||
+              const {'upper legs', 'lower legs'}.contains(bodyPart),
+          'arms' => const {
+                'biceps',
+                'triceps',
+                'forearms',
+                'delts',
+              }.contains(target) ||
+              const {'upper arms', 'lower arms'}.contains(bodyPart),
+          'cardio' => target == 'cardiovascular system' || bodyPart == 'cardio',
 
           // Existing app chips
           'abs_core' || 'abs/core' || 'abs' || 'core' =>
-            const {'waist', 'abs', 'core'}.contains(bodyPart),
-          'back' => bodyPart == 'back',
+            target == 'abs' || bodyPart == 'waist',
 
           // Unknown filter key: ignore
           _ => true,

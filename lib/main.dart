@@ -50,30 +50,40 @@ class MyApp extends StatelessWidget {
     final themeController = context.watch<ThemeController>();
     const accentBlue = Color(0xFF2979FF);
 
+    const primary1 = Color(0xFF92A3FD);
+    const textBlack = Color(0xFF1D1617);
+    const textGray = Color(0xFF786F72);
+
     return MaterialApp.router(
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.light,
-        scaffoldBackgroundColor: const Color(0xFFF6F6F6),
+        scaffoldBackgroundColor: Colors.white,
         cardColor: Colors.white,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: accentBlue,
-          brightness: Brightness.light,
+        colorScheme: const ColorScheme.light(
+          primary: primary1,
+          secondary: primary1,
+          surface: Colors.white,
+          onPrimary: Colors.white,
+          onSecondary: Colors.white,
+          onSurface: textBlack,
+          onError: Colors.white,
+          error: Colors.red,
         ),
         fontFamily: 'Inter',
         appBarTheme: const AppBarTheme(
           backgroundColor: Colors.white,
-          foregroundColor: Colors.black,
+          foregroundColor: textBlack,
           elevation: 0,
         ),
         bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-          selectedItemColor: accentBlue,
-          unselectedItemColor: Color(0xFF9E9E9E),
+          selectedItemColor: primary1,
+          unselectedItemColor: textGray,
           showUnselectedLabels: true,
           type: BottomNavigationBarType.fixed,
         ),
         floatingActionButtonTheme: const FloatingActionButtonThemeData(
-          backgroundColor: accentBlue,
+          backgroundColor: primary1,
           foregroundColor: Colors.white,
         ),
         inputDecorationTheme: const InputDecorationTheme(
@@ -83,12 +93,12 @@ class MyApp extends StatelessWidget {
             borderRadius: BorderRadius.all(Radius.circular(16)),
             borderSide: BorderSide.none,
           ),
-          hintStyle: TextStyle(color: Color(0xFF6B6B6B)),
-          labelStyle: TextStyle(color: Color(0xFF6B6B6B)),
+          hintStyle: TextStyle(color: textGray),
+          labelStyle: TextStyle(color: textGray),
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
-            backgroundColor: accentBlue,
+            backgroundColor: primary1,
             foregroundColor: Colors.white,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
@@ -100,6 +110,12 @@ class MyApp extends StatelessWidget {
             ),
           ),
         ),
+        textTheme: const TextTheme(
+          bodyMedium: TextStyle(color: textBlack),
+          bodySmall: TextStyle(color: textGray),
+          titleMedium: TextStyle(color: textBlack, fontWeight: FontWeight.w600),
+        ),
+        dividerColor: textGray,
       ),
       darkTheme: ThemeData(
         brightness: Brightness.dark,

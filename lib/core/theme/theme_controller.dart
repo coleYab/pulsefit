@@ -5,7 +5,7 @@ class ThemeController extends ChangeNotifier {
   static const String _boxName = 'settings_box';
   static const String _keyThemeMode = 'theme_mode';
 
-  ThemeMode _themeMode = ThemeMode.dark;
+  ThemeMode _themeMode = ThemeMode.light;
 
   ThemeMode get themeMode => _themeMode;
 
@@ -14,10 +14,10 @@ class ThemeController extends ChangeNotifier {
   Future<void> load() async {
     final box = await Hive.openBox(_boxName);
     final raw = box.get(_keyThemeMode);
-    if (raw == 'light') {
-      _themeMode = ThemeMode.light;
-    } else {
+    if (raw == 'dark') {
       _themeMode = ThemeMode.dark;
+    } else {
+      _themeMode = ThemeMode.light;
     }
     notifyListeners();
   }
