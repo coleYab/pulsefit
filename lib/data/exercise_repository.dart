@@ -42,8 +42,33 @@ class ExerciseRepository {
         // Guard against the ExerciseDB default-limit trap.
         // If we accidentally cached only a tiny subset, treat it as corrupted.
         if (list.length >= 100) {
-          _inMemoryCache = list;
-          return list;
+          // Auto-heal: if any exercise has an empty or malformed gifUrl, refetch all.
+          final hasBadGif = list.any((e) {
+            final raw = e.gifUrl.trim();
+            if (raw.isEmpty) return true;
+            final uri = Uri.tryParse(raw);
+            return uri == null || !uri.hasScheme;
+          });
+          if (hasBadGif) {
+            // Prefer keeping the app usable over forcing a refetch.
+            // Try to refetch to repair the cache, but if the API is rate-limited
+            // (e.g. 429) or offline, fall back to the cached list.
+            try {
+              final fetched = await _apiService.fetchAllExercises(totalLimit: 1500);
+              _inMemoryCache = fetched;
+              await box.put(
+                _cacheKey,
+                fetched.map((e) => e.toJson()).toList(),
+              );
+              return fetched;
+            } catch (_) {
+              _inMemoryCache = list;
+              return list;
+            }
+          } else {
+            _inMemoryCache = list;
+            return list;
+          }
         }
 
         await box.delete(_cacheKey);

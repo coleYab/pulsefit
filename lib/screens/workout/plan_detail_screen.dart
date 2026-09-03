@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:gym_app/data/exercise_model.dart';
+import 'package:gym_app/data/exercise_repository.dart';
 import 'package:gym_app/data/plan_schedule.dart';
 import 'package:gym_app/data/plan_schedule_repository.dart';
 import 'package:gym_app/data/workout_data.dart';
@@ -18,12 +21,15 @@ class PlanDetailScreen extends StatefulWidget {
 
 class _PlanDetailScreenState extends State<PlanDetailScreen> {
   final PlanScheduleRepository _scheduleRepository = PlanScheduleRepository();
+  final ExerciseRepository _exerciseRepository = ExerciseRepository();
   Future<PlanSchedule?>? _scheduleFuture;
+  Future<List<Exercise>>? _exercisesFuture;
 
   @override
   void initState() {
     super.initState();
     _scheduleFuture = _scheduleRepository.getSchedule(widget.plan.id);
+    _exercisesFuture = _exerciseRepository.loadExercises();
   }
 
   Future<void> _openScheduleSheet() async {
@@ -273,27 +279,115 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
               ),
               const SizedBox(height: 12),
               Expanded(
-                child: ListView.separated(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  itemCount: widget.plan.exerciseNames.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    final name = widget.plan.exerciseNames[index];
-                    return Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF2C2C2E),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFFF5F5F5),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                child: FutureBuilder<List<Exercise>>(
+                  future: _exercisesFuture,
+                  builder: (context, snapshot) {
+                    final all = snapshot.data ?? const <Exercise>[];
+
+                    return ListView.separated(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      itemCount: widget.plan.exercises.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final planEx = widget.plan.exercises[index];
+                        final ex = all.cast<Exercise?>().firstWhere(
+                              (e) => e?.id == planEx.exerciseId,
+                              orElse: () => null,
+                            );
+                        final rawGifUrl = ex?.gifUrl.trim() ?? '';
+                        final uri = Uri.tryParse(rawGifUrl);
+                        final gifUrl = rawGifUrl.isEmpty
+                            ? ''
+                            : ((uri != null && uri.hasScheme)
+                                ? rawGifUrl
+                                : 'https://${rawGifUrl.replaceFirst(RegExp(r'^/+'), '')}');
+                        final bool showGif = gifUrl.isNotEmpty;
+
+                        return Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF2C2C2E),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: SizedBox(
+                                  width: 56,
+                                  height: 56,
+                                  child: showGif
+                                      ? CachedNetworkImage(
+                                          imageUrl: gifUrl,
+                                          httpHeaders: const {
+                                            'Accept': 'image/*',
+                                            'User-Agent': 'Mozilla/5.0',
+                                          },
+                                          fit: BoxFit.cover,
+                                          placeholder: (context, url) => Container(
+                                            color: Colors.grey[900],
+                                            child: const Center(
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: Color(0xFF2979FF),
+                                              ),
+                                            ),
+                                          ),
+                                          errorWidget: (context, url, error) {
+                                            debugPrint('Plan GIF failed to load: $url');
+                                            debugPrint('Plan GIF error: $error');
+                                            return Container(
+                                            color: Colors.grey[900],
+                                            child: const Column(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                Icon(Icons.broken_image, color: Colors.grey),
+                                                Text(
+                                                  'No Preview',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    color: Colors.grey,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                          },
+                                        )
+                                      : Container(
+                                          color: Colors.grey[900],
+                                          child: const Column(
+                                            mainAxisAlignment: MainAxisAlignment.center,
+                                            children: [
+                                              Icon(Icons.broken_image, color: Colors.grey),
+                                              Text(
+                                                'No Preview',
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  color: Colors.grey,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  planEx.exerciseName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Color(0xFFF5F5F5),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
                     );
                   },
                 ),

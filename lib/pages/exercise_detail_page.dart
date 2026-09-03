@@ -1,4 +1,6 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:gym_app/data/exercise_model.dart';
 
 class ExerciseDetailPage extends StatelessWidget {
@@ -8,6 +10,11 @@ class ExerciseDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final apiKey = dotenv.env['RAPIDAPI_KEY'] ?? '';
+    final host = dotenv.env['RAPIDAPI_HOST'] ?? 'exercisedb.p.rapidapi.com';
+    final imageUrl = exercise.rapidApiImageUrl(resolution: 180);
+
+    final hasCreds = apiKey.trim().isNotEmpty;
     return Scaffold(
       appBar: AppBar(
         title: Text(exercise.displayName),
@@ -23,28 +30,34 @@ class ExerciseDetailPage extends StatelessWidget {
                   borderRadius: BorderRadius.circular(16),
                   child: SizedBox(
                     height: 220,
-                    child: Image.network(
-                      exercise.safeGifUrl,
-                      fit: BoxFit.cover,
-                      gaplessPlayback: true,
-                      loadingBuilder: (context, child, loadingProgress) {
-                        if (loadingProgress == null) return child;
-                        return const SizedBox(
-                          height: 48,
-                          width: 48,
-                          child: Center(
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                    child: !hasCreds
+                        ? const Icon(
+                            Icons.fitness_center,
+                            size: 64,
+                            color: Color(0xFF9E9E9E),
+                          )
+                        : CachedNetworkImage(
+                            imageUrl: imageUrl,
+                            httpHeaders: {
+                              'X-RapidAPI-Key': apiKey,
+                              'X-RapidAPI-Host': host,
+                            },
+                            fit: BoxFit.cover,
+                            placeholder: (context, url) => const SizedBox(
+                              height: 48,
+                              width: 48,
+                              child: Center(
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              ),
+                            ),
+                            errorWidget: (context, url, error) {
+                              return const Icon(
+                                Icons.fitness_center,
+                                size: 64,
+                                color: Color(0xFF9E9E9E),
+                              );
+                            },
                           ),
-                        );
-                      },
-                      errorBuilder: (context, error, stackTrace) {
-                        return const Icon(
-                          Icons.fitness_center,
-                          size: 64,
-                          color: Color(0xFF9E9E9E),
-                        );
-                      },
-                    ),
                   ),
                 ),
               ),

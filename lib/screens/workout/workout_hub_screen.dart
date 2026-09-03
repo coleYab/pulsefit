@@ -35,10 +35,26 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
   final Set<String> _activeFilters = <String>{};
   final Set<String> _activeCategories = <String>{};
   Timer? _searchDebounce;
+  final ScrollController _scrollController = ScrollController();
+  bool _showScrollToTop = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(() {
+      final shouldShow = _scrollController.offset > 500;
+      if (shouldShow != _showScrollToTop) {
+        setState(() {
+          _showScrollToTop = shouldShow;
+        });
+      }
+    });
+  }
 
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -92,74 +108,98 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
         final allExercises = snapshot.data ?? const <Exercise>[];
         final filtered = _applyExerciseFilters(allExercises);
 
-        return CustomScrollView(
-          slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.all(16.0),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate(
-                  [
-                    _buildCommandBar(),
-                    const SizedBox(height: 16),
-                    if (_showLibrary) ...[
-                      const Text(
-                        'Browse by category',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _WorkoutCategoryGrid(
-                        activeCategories: _activeCategories,
-                        onCategorySelected: _onCategorySelected,
-                      ),
+        return Scaffold(
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+          floatingActionButton: _showScrollToTop
+              ? FloatingActionButton.small(
+                  backgroundColor: const Color(0xFF1E1E1E),
+                  foregroundColor: Colors.white,
+                  onPressed: () {
+                    _scrollController.animateTo(
+                      0,
+                      duration: const Duration(milliseconds: 500),
+                      curve: Curves.easeInOut,
+                    );
+                  },
+                  child: const Icon(Icons.arrow_upward),
+                )
+              : null,
+          body: CustomScrollView(
+            controller: _scrollController,
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.all(16.0),
+                sliver: SliverList(
+                  delegate: SliverChildListDelegate(
+                    [
+                      _buildCommandBar(),
                       const SizedBox(height: 16),
-                      Text(
-                        'Exercises (${filtered.length}/${allExercises.length})',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
+                      if (_showLibrary) ...[
+                        const Text(
+                          'Browse by category',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                    ] else
-                      _buildMyPlans(allExercises),
-                  ],
+                        const SizedBox(height: 12),
+                        _WorkoutCategoryGrid(
+                          activeCategories: _activeCategories,
+                          onCategorySelected: _onCategorySelected,
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Exercises (${filtered.length}/${allExercises.length})',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ] else
+                        _buildMyPlans(allExercises),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            if (_showLibrary)
-              if (filtered.isEmpty)
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.only(top: 32.0),
-                    child: Center(
-                      child: Text(
-                        'No exercises match your filters yet.',
-                        style: TextStyle(
-                          color: Color(0xFF9E9E9E),
+              if (_showLibrary)
+                if (filtered.isEmpty)
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.only(top: 32.0),
+                      child: Center(
+                        child: Text(
+                          'No exercises match your filters yet.',
+                          style: TextStyle(
+                            color: Color(0xFF9E9E9E),
+                          ),
                         ),
                       ),
                     ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, i) {
+                          if (i.isOdd) {
+                            return const SizedBox(height: 4);
+                          }
+                          final index = i ~/ 2;
+                          final ex = filtered[index];
+                          return _ExerciseListTile(exercise: ex, index: index);
+                        },
+                        childCount:
+                            filtered.isEmpty ? 0 : (filtered.length * 2 - 1),
+                      ),
+                    ),
                   ),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                  sliver: SliverList.separated(
-                    itemCount: filtered.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 4),
-                    itemBuilder: (context, index) {
-                      final ex = filtered[index];
-                      return _ExerciseListTile(exercise: ex, index: index);
-                    },
-                  ),
-                ),
-            const SliverToBoxAdapter(child: SizedBox(height: 16)),
-          ],
+              const SliverToBoxAdapter(child: SizedBox(height: 16)),
+            ],
+          ),
         );
       },
     );
@@ -910,11 +950,13 @@ class _ExerciseListTile extends StatelessWidget {
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(30),
-              child: Image.asset(
-                imagePath,
+              child: SizedBox(
                 width: 60,
                 height: 60,
-                fit: BoxFit.cover,
+                child: Image.asset(
+                  imagePath,
+                  fit: BoxFit.cover,
+                ),
               ),
             ),
             const SizedBox(width: 15),
@@ -949,7 +991,7 @@ class _ExerciseListTile extends StatelessWidget {
             IconButton(
               onPressed: () => _openDetail(context),
               icon: Image.asset(
-                'assets/img/ArrowRight.png',
+                'assets/img/next_icon.png',
                 width: 28,
                 height: 28,
                 fit: BoxFit.contain,

@@ -92,10 +92,16 @@ class Exercise {
   /// avoid image load failures on stricter devices.
   String get safeGifUrl {
     final trimmed = gifUrl.trim();
+    if (trimmed.isEmpty) return '';
+
     if (trimmed.startsWith('http://')) {
       return 'https://${trimmed.substring(7)}';
     }
     return trimmed;
+  }
+
+  String rapidApiImageUrl({int resolution = 180}) {
+    return 'https://exercisedb.p.rapidapi.com/image?exerciseId=$id&resolution=$resolution';
   }
 }
 
