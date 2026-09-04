@@ -43,6 +43,9 @@ android {
 dependencies {
     // 🔑 REQUIRED FOR DESUGARING
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
+
+    // Health Connect client (explicit dependency for OEM builds / permission controller)
+    implementation("androidx.health.connect:connect-client:1.2.0-alpha02")
 }
 
 flutter {

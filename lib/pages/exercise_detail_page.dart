@@ -3,128 +3,731 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:gym_app/data/exercise_model.dart';
 
-class ExerciseDetailPage extends StatelessWidget {
+class _ExerciseGifUrlCache {
+  static final Map<String, String> _gifUrlByExerciseId = {};
+  static final Map<String, Future<String>> _inFlightByExerciseId = {};
+
+  static String? getCached(String exerciseId) =>
+      _gifUrlByExerciseId[exerciseId];
+
+  static Future<String> getOrFetch({
+    required Exercise exercise,
+    required String apiKey,
+    required String host,
+    int resolution = 180,
+  }) {
+    final id = exercise.id;
+    final cached = _gifUrlByExerciseId[id];
+    if (cached != null && cached.trim().isNotEmpty) {
+      return Future.value(cached);
+    }
+
+    final inflight = _inFlightByExerciseId[id];
+    if (inflight != null) return inflight;
+
+    final future = Future<String>(() {
+      if (apiKey.trim().isEmpty) {
+        throw StateError('RAPIDAPI_KEY is not set');
+      }
+      // We intentionally keep this as a single resolved URL per exercise.
+      // CachedNetworkImage will handle the actual network fetch + disk cache.
+      return exercise.rapidApiImageUrl(resolution: resolution);
+    });
+
+    _inFlightByExerciseId[id] = future;
+    future.then((url) {
+      _gifUrlByExerciseId[id] = url;
+    }).whenComplete(() {
+      _inFlightByExerciseId.remove(id);
+    });
+
+    return future;
+  }
+
+  static void evict(String exerciseId) {
+    _gifUrlByExerciseId.remove(exerciseId);
+    _inFlightByExerciseId.remove(exerciseId);
+  }
+}
+
+class ExerciseDetailPage extends StatefulWidget {
   final Exercise exercise;
 
   const ExerciseDetailPage({super.key, required this.exercise});
 
   @override
-  Widget build(BuildContext context) {
+  State<ExerciseDetailPage> createState() => _ExerciseDetailPageState();
+}
+
+class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
+  late Future<String> _gifUrlFuture;
+
+  static const String _difficulty = 'beginner';
+  static const String _category = 'strength';
+
+  @override
+  void initState() {
+    super.initState();
+    _gifUrlFuture = _createGifFuture();
+  }
+
+  Future<String> _createGifFuture() {
     final apiKey = dotenv.env['RAPIDAPI_KEY'] ?? '';
     final host = dotenv.env['RAPIDAPI_HOST'] ?? 'exercisedb.p.rapidapi.com';
-    final imageUrl = exercise.rapidApiImageUrl(resolution: 180);
+    return _ExerciseGifUrlCache.getOrFetch(
+      exercise: widget.exercise,
+      apiKey: apiKey,
+      host: host,
+      resolution: 180,
+    );
+  }
 
-    final hasCreds = apiKey.trim().isNotEmpty;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(exercise.displayName),
+  void _retryGif() {
+    _ExerciseGifUrlCache.evict(widget.exercise.id);
+    setState(() {
+      _gifUrlFuture = _createGifFuture();
+    });
+  }
+
+  String _capitalize(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty) return s;
+    return '${s[0].toUpperCase()}${s.substring(1)}';
+  }
+
+  Widget _chip({
+    required IconData icon,
+    required String label,
+    required Color bgColor,
+    required Color textColor,
+    required Color borderColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: borderColor, width: 1),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: SingleChildScrollView(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: textColor),
+          const SizedBox(width: 6),
+          Text(
+            label.toUpperCase(),
+            style: TextStyle(
+              color: textColor,
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _difficultyChip(String difficulty) {
+    Color bgColor;
+    Color textColor;
+    Color borderColor;
+
+    switch (difficulty.toLowerCase()) {
+      case 'beginner':
+        bgColor = const Color(0xFF065F46).withAlpha(60);
+        textColor = const Color(0xFF34D399);
+        borderColor = const Color(0xFF065F46).withAlpha(130);
+        break;
+      case 'intermediate':
+        bgColor = const Color(0xFF92400E).withAlpha(60);
+        textColor = const Color(0xFFFBBF24);
+        borderColor = const Color(0xFF92400E).withAlpha(130);
+        break;
+      case 'advanced':
+        bgColor = const Color(0xFF991B1B).withAlpha(60);
+        textColor = const Color(0xFFF87171);
+        borderColor = const Color(0xFF991B1B).withAlpha(130);
+        break;
+      default:
+        bgColor = const Color(0xFF2C2C2E);
+        textColor = const Color(0xFFCBD5E1);
+        borderColor = const Color(0xFF3A3A3C);
+    }
+
+    return _chip(
+      icon: Icons.bar_chart,
+      label: difficulty,
+      bgColor: bgColor,
+      textColor: textColor,
+      borderColor: borderColor,
+    );
+  }
+
+  Widget _gifSkeleton(BuildContext context) {
+    final base = Theme.of(context).colorScheme.onSurface.withAlpha(18);
+    final highlight = Theme.of(context).colorScheme.onSurface.withAlpha(30);
+    return Stack(
+      children: [
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 600),
+          curve: Curves.easeInOut,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [base, highlight, base],
+              stops: const [0.1, 0.5, 0.9],
+            ),
+          ),
+        ),
+        const Center(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Center(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: SizedBox(
-                    height: 220,
-                    child: !hasCreds
-                        ? const Icon(
-                            Icons.fitness_center,
-                            size: 64,
-                            color: Color(0xFF9E9E9E),
-                          )
-                        : CachedNetworkImage(
-                            imageUrl: imageUrl,
-                            httpHeaders: {
-                              'X-RapidAPI-Key': apiKey,
-                              'X-RapidAPI-Host': host,
-                            },
-                            fit: BoxFit.cover,
-                            placeholder: (context, url) => const SizedBox(
-                              height: 48,
-                              width: 48,
-                              child: Center(
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              ),
-                            ),
-                            errorWidget: (context, url, error) {
-                              return const Icon(
-                                Icons.fitness_center,
-                                size: 64,
-                                color: Color(0xFF9E9E9E),
-                              );
-                            },
-                          ),
-                  ),
-                ),
+              SizedBox(
+                width: 28,
+                height: 28,
+                child: CircularProgressIndicator(strokeWidth: 2),
               ),
-              const SizedBox(height: 24),
-              Text(
-                '${exercise.displayTarget} • ${exercise.displayEquipment}',
-                style: const TextStyle(
-                  color: Color(0xFF9E9E9E),
-                  fontSize: 14,
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Instructions',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              if (exercise.instructions.isEmpty)
-                const Text(
-                  'No instructions available for this exercise.',
-                  style: TextStyle(color: Color(0xFF9E9E9E)),
-                )
-              else
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (int i = 0; i < exercise.instructions.length; i++)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
-                        child: Text(
-                          '${i + 1}. ${exercise.instructions[i]}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              if (exercise.secondaryMuscles.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                const Text(
-                  'Secondary muscles',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: exercise.secondaryMuscles
-                      .map((m) => Chip(
-                            label: Text(m),
-                          ))
-                      .toList(),
-                ),
-              ],
+              SizedBox(height: 10),
+              Text('Loading animation...'),
             ],
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _gifError(BuildContext context) {
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        color: Theme.of(context).colorScheme.onSurface.withAlpha(12),
+      ),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.error_outline, color: onSurface.withAlpha(180), size: 34),
+            const SizedBox(height: 10),
+            Text(
+              "Couldn't load animation",
+              style: TextStyle(color: onSurface.withAlpha(200)),
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton(
+              onPressed: _retryGif,
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  bool _showFullDescription = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final exercise = widget.exercise;
+    final apiKey = dotenv.env['RAPIDAPI_KEY'] ?? '';
+    final host = dotenv.env['RAPIDAPI_HOST'] ?? 'exercisedb.p.rapidapi.com';
+    final equipmentLabel = exercise.displayEquipment.toUpperCase();
+
+    final subtitle = '${exercise.displayTargetMuscle} • ${exercise.displayEquipment}';
+    final primaryMuscle = _capitalize(exercise.displayTargetMuscle);
+    final secondary = exercise.secondaryMuscles
+        .map((m) => _capitalize(m.toString()))
+        .where((m) => m.isNotEmpty)
+        .toList();
+
+    final description = exercise.description.trim().isNotEmpty
+        ? exercise.description.trim()
+        : exercise.instructions
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .join(' ')
+            .trim();
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        children: [
+          CustomScrollView(
+            slivers: [
+              SliverAppBar(
+                backgroundColor: Colors.black.withAlpha(200),
+                pinned: true,
+                elevation: 0,
+                leading: IconButton(
+                  icon: const Icon(
+                    Icons.chevron_left,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+                title: Text(
+                  'DETAILS',
+                  style: TextStyle(
+                    color: Colors.grey[400],
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+                centerTitle: true,
+                actions: [
+                  IconButton(
+                    icon: const Icon(Icons.bookmark_border, color: Colors.white),
+                    onPressed: () {},
+                  ),
+                ],
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 24),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final side = constraints.maxWidth > 420
+                              ? 420.0
+                              : constraints.maxWidth;
+
+                          return Center(
+                            child: SizedBox(
+                              width: side,
+                              height: side,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: Colors.transparent,
+                                  borderRadius: BorderRadius.circular(24),
+                                  border: Border.all(
+                                    color: Colors.white.withAlpha(18),
+                                  ),
+                                ),
+                                child: Stack(
+                                  children: [
+                                    Center(
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(16.0),
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(20),
+                                          child: FutureBuilder<String>(
+                                  future: _gifUrlFuture,
+                                  builder: (context, snapshot) {
+                                    if (snapshot.connectionState ==
+                                        ConnectionState.waiting) {
+                                      return _gifSkeleton(context);
+                                    }
+                                    if (snapshot.hasError) {
+                                      return _gifError(context);
+                                    }
+
+                                    final url = snapshot.data?.trim() ?? '';
+                                    if (url.isEmpty || apiKey.trim().isEmpty) {
+                                      return _gifError(context);
+                                    }
+
+                                    return CachedNetworkImage(
+                                      imageUrl: url,
+                                      httpHeaders: {
+                                        'X-RapidAPI-Key': apiKey,
+                                        'X-RapidAPI-Host': host,
+                                      },
+                                      fit: BoxFit.contain,
+                                      fadeInDuration:
+                                          const Duration(milliseconds: 250),
+                                      placeholder: (context, _) =>
+                                          _gifSkeleton(context),
+                                      errorWidget: (context, _, __) =>
+                                          _gifError(context),
+                                      color: Colors.white,
+                                      colorBlendMode: BlendMode.modulate,
+                                    );
+                                  },
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Positioned(
+                                      bottom: 14,
+                                      left: 14,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 6,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black.withAlpha(210),
+                                          borderRadius: BorderRadius.circular(20),
+                                          border: Border.all(
+                                            color: Colors.white.withAlpha(25),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          equipmentLabel,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold,
+                                            letterSpacing: 0.5,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 24),
+                      Text(
+                        exercise.displayName,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 28,
+                          fontWeight: FontWeight.bold,
+                          height: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _difficultyChip(_difficulty),
+                          _chip(
+                            icon: Icons.fitness_center,
+                            label: _category,
+                            bgColor: Theme.of(context).colorScheme.primary.withOpacity(0.1),
+                            textColor: Theme.of(context).colorScheme.primary,
+                            borderColor: Theme.of(context).colorScheme.primary.withOpacity(0.3),
+                          ),
+                          _chip(
+                            icon: Icons.person,
+                            label: exercise.bodyPart,
+                            bgColor: const Color(0xFF1E293B),
+                            textColor: const Color(0xFFCBD5E1),
+                            borderColor: Theme.of(context).dividerColor,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          color: Colors.grey[400],
+                          fontSize: 14,
+                        ),
+                      ),
+                      const SizedBox(height: 32),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.info_outline,
+                            size: 18,
+                            color: Color(0xFF818CF8),
+                          ),
+                          const SizedBox(width: 8),
+                          const Text(
+                            'Description',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      if (description.isEmpty)
+                        Text(
+                          'No description available for this exercise.',
+                          style: TextStyle(
+                            color: Colors.grey[400],
+                            fontSize: 14,
+                            height: 1.6,
+                          ),
+                        )
+                      else
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final style = TextStyle(
+                              color: Colors.grey[400],
+                              fontSize: 14,
+                              height: 1.6,
+                            );
+
+                            final painter = TextPainter(
+                              text: TextSpan(text: description, style: style),
+                              maxLines: 2,
+                              textDirection: TextDirection.ltr,
+                            )..layout(maxWidth: constraints.maxWidth);
+
+                            final isOverflowing = painter.didExceedMaxLines;
+
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  description,
+                                  style: style,
+                                  maxLines: _showFullDescription ? null : 2,
+                                  overflow: _showFullDescription
+                                      ? TextOverflow.visible
+                                      : TextOverflow.ellipsis,
+                                ),
+                                if (isOverflowing)
+                                  GestureDetector(
+                                    onTap: () {
+                                      setState(() {
+                                        _showFullDescription =
+                                            !_showFullDescription;
+                                      });
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(top: 6.0),
+                                      child: Text(
+                                        _showFullDescription
+                                            ? 'See less'
+                                            : 'See more',
+                                        style: const TextStyle(
+                                          color: Color(0xFF818CF8),
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      const SizedBox(height: 32),
+                      Text(
+                        'MUSCLES TARGETED',
+                        style: TextStyle(
+                          color: Colors.grey[500],
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).colorScheme.primary,
+                              borderRadius: BorderRadius.circular(8),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Theme.of(context).colorScheme.primary.withOpacity(0.2),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.gps_fixed,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  primaryMuscle,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          ...secondary.map((muscle) {
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF1E293B),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: Theme.of(context).dividerColor),
+                              ),
+                              child: Text(
+                                muscle,
+                                style: const TextStyle(
+                                  color: Color(0xFFCBD5E1),
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                      const SizedBox(height: 32),
+                      const Text(
+                        'Instructions',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      if (exercise.instructions.isEmpty)
+                        Text(
+                          'No instructions available for this exercise.',
+                          style: TextStyle(color: Colors.grey[400]),
+                        )
+                      else
+                        ListView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: exercise.instructions.length,
+                          itemBuilder: (context, index) {
+                            final step = exercise.instructions[index];
+                            final isLast =
+                                index == exercise.instructions.length - 1;
+
+                            return IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  SizedBox(
+                                    width: 32,
+                                    child: Column(
+                                      children: [
+                                        Container(
+                                          width: 24,
+                                          height: 24,
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF1E293B),
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                                color: const Color(0xFF334155)),
+                                          ),
+                                          child: Center(
+                                            child: Text(
+                                              '${index + 1}',
+                                              style: const TextStyle(
+                                                color: Color(0xFF818CF8),
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        if (!isLast)
+                                          Expanded(
+                                            child: Container(
+                                              width: 2,
+                                              color: const Color(0xFF1E293B),
+                                              margin: const EdgeInsets.symmetric(
+                                                  vertical: 4),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Padding(
+                                      padding:
+                                          const EdgeInsets.only(bottom: 24.0),
+                                      child: Text(
+                                        step,
+                                        style: TextStyle(
+                                          color: Colors.grey[300],
+                                          fontSize: 14,
+                                          height: 1.6,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      const SizedBox(height: 120),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: [
+                    Colors.black,
+                    Colors.black,
+                    Colors.black.withAlpha(0),
+                  ],
+                  stops: const [0.0, 0.5, 1.0],
+                ),
+              ),
+              child: SafeArea(
+                child: ElevatedButton(
+                  onPressed: () {},
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Theme.of(context).colorScheme.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 18),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    elevation: 8,
+                    shadowColor: Theme.of(context).colorScheme.primary.withOpacity(0.5),
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.add, size: 20),
+                      SizedBox(width: 8),
+                      Text(
+                        'Add to Program',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

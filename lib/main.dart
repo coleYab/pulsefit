@@ -4,8 +4,8 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:gym_app/core/router/app_router.dart';
 import 'package:gym_app/core/navigation/navigation_controller.dart';
 import 'package:gym_app/core/theme/theme_controller.dart';
+import 'package:gym_app/services/hive_service.dart';
 import 'package:gym_app/services/notification_service.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
 
 Future<void> main() async {
@@ -20,7 +20,16 @@ Future<void> main() async {
   }
 
   await Firebase.initializeApp();
-  await Hive.initFlutter();
+  
+  // Initialize Hive with proper error handling
+  try {
+    await HiveService.init();
+  } catch (e) {
+    debugPrint('Failed to initialize Hive: $e');
+    // Clear cache if initialization fails to prevent future issues
+    await HiveService.clearCache();
+    await HiveService.init();
+  }
 
   final themeController = ThemeController();
   await themeController.load();

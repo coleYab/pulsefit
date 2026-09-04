@@ -1,92 +1,54 @@
+import 'package:flutter/foundation.dart';
 import 'package:gym_app/data/exercise_api_service.dart';
 import 'package:gym_app/data/exercise_model.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:gym_app/services/hive_service.dart';
 
 class ExerciseRepository {
   ExerciseRepository({ExerciseApiService? apiService})
       : _apiService = apiService ?? ExerciseApiService();
-
-  static const String _boxName = 'exercise_v2';
-  static const String _cacheKey = 'all_exercises';
-  static const String _legacyBoxName = 'exercise_db';
 
   final ExerciseApiService _apiService;
 
   List<Exercise>? _inMemoryCache;
 
   Future<List<Exercise>> loadExercises() async {
+    // Return from memory cache if available
     if (_inMemoryCache != null) {
       return _inMemoryCache!;
     }
 
-    final box = await Hive.openBox(_boxName);
-
-    // One-time migration: exercise_db -> exercise_v2 (global/system data)
-    if (!box.containsKey(_cacheKey)) {
-      final legacyBox = await Hive.openBox(_legacyBoxName);
-      final legacyCached = legacyBox.get(_cacheKey);
-      if (legacyCached is List) {
-        await box.put(_cacheKey, legacyCached);
+    try {
+      final cached = HiveService.readCachedExercises();
+      if (cached != null && cached.isNotEmpty) {
+        _inMemoryCache = cached;
+        return cached;
       }
-    }
 
-    final cached = box.get(_cacheKey);
-
-    if (cached is List) {
+      // If we get here, we need to fetch from the API
+      final fetched = await _apiService.fetchAllExercises(totalLimit: 1500);
+      
+      // Save to Hive
+      await HiveService.writeCachedExercises(fetched);
+      
+      _inMemoryCache = fetched;
+      return fetched;
+      
+    } catch (e) {
+      debugPrint('Error loading exercises: $e');
+      // If we have any cached data, return it even if there was an error
       try {
-        final list = cached
-            .cast<Map>()
-            .map((e) => Exercise.fromJson(Map<String, dynamic>.from(e)))
-            .toList();
-
-        // Guard against the ExerciseDB default-limit trap.
-        // If we accidentally cached only a tiny subset, treat it as corrupted.
-        if (list.length >= 100) {
-          // Auto-heal: if any exercise has an empty or malformed gifUrl, refetch all.
-          final hasBadGif = list.any((e) {
-            final raw = e.gifUrl.trim();
-            if (raw.isEmpty) return true;
-            final uri = Uri.tryParse(raw);
-            return uri == null || !uri.hasScheme;
-          });
-          if (hasBadGif) {
-            // Prefer keeping the app usable over forcing a refetch.
-            // Try to refetch to repair the cache, but if the API is rate-limited
-            // (e.g. 429) or offline, fall back to the cached list.
-            try {
-              final fetched = await _apiService.fetchAllExercises(totalLimit: 1500);
-              _inMemoryCache = fetched;
-              await box.put(
-                _cacheKey,
-                fetched.map((e) => e.toJson()).toList(),
-              );
-              return fetched;
-            } catch (_) {
-              _inMemoryCache = list;
-              return list;
-            }
-          } else {
-            _inMemoryCache = list;
-            return list;
-          }
+        final cached = HiveService.readCachedExercises();
+        if (cached != null && cached.isNotEmpty) {
+          _inMemoryCache = cached;
+          return cached;
         }
-
-        await box.delete(_cacheKey);
-      } catch (_) {
-        // If cache is corrupted, fall through to refetch.
-        await box.delete(_cacheKey);
+      } catch (e) {
+        debugPrint('Error getting cached exercises: $e');
       }
+      
+      // If we have nothing cached, rethrow the original error
+      rethrow;
     }
-
-    final fetched = await _apiService.fetchAllExercises(totalLimit: 1500);
-    _inMemoryCache = fetched;
-
-    await box.put(
-      _cacheKey,
-      fetched.map((e) => e.toJson()).toList(),
-    );
-
-    return fetched;
   }
 
   Future<List<Exercise>> loadExercisesOrThrowIfOffline(
@@ -94,19 +56,10 @@ class ExerciseRepository {
     try {
       return await loadExercises();
     } catch (e) {
-      final box = await Hive.openBox(_boxName);
-      final cached = box.get(_cacheKey);
-      if (cached is List) {
-        try {
-          final list = cached
-              .cast<Map>()
-              .map((e) => Exercise.fromJson(Map<String, dynamic>.from(e)))
-              .toList();
-          _inMemoryCache = list;
-          return list;
-        } catch (_) {
-          // ignore and fall through
-        }
+      final cached = HiveService.readCachedExercises();
+      if (cached != null && cached.isNotEmpty) {
+        _inMemoryCache = cached;
+        return cached;
       }
 
       final online = await isOnline();

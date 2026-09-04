@@ -7,60 +7,87 @@ enum BenchmarkType {
 
 class Exercise {
   final String id;
+
   final String name;
+
   final String bodyPart;
+
   final String target;
+
   final String targetMuscle;
+
   final BenchmarkType benchmarkType;
+
   final String equipment;
+
   final String gifUrl;
+
   final List<String> secondaryMuscles;
+
   final List<String> instructions;
 
-  const Exercise({
-    required this.id,
-    required this.name,
-    required this.bodyPart,
-    required this.target,
-    required this.targetMuscle,
+  final String description;
+
+  Exercise({
+    required String id,
+    required String name,
+    required String bodyPart,
+    required String target,
+    required String targetMuscle,
     required this.benchmarkType,
-    required this.equipment,
-    required this.gifUrl,
-    required this.secondaryMuscles,
-    required this.instructions,
-  });
+    required String equipment,
+    required String gifUrl,
+    required List<String> secondaryMuscles,
+    required List<String> instructions,
+    required String description,
+  })  : id = id,
+        name = name,
+        bodyPart = bodyPart,
+        target = target,
+        targetMuscle = targetMuscle,
+        equipment = equipment,
+        gifUrl = gifUrl,
+        secondaryMuscles = List<String>.from(secondaryMuscles),
+        instructions = List<String>.from(instructions),
+        description = description;
+
+  // Empty constructor
+  Exercise.empty()
+      : id = '',
+        name = '',
+        bodyPart = '',
+        target = '',
+        targetMuscle = '',
+        benchmarkType = BenchmarkType.none,
+        equipment = '',
+        gifUrl = '',
+        secondaryMuscles = const [],
+        instructions = const [],
+        description = '';
 
   factory Exercise.fromJson(Map<String, dynamic> json) {
     final id = json['id']?.toString() ?? '';
-    final name = json['name'] as String? ?? '';
-    final target = json['target'] as String? ?? '';
-
-    final String targetMuscle =
-        (json['targetMuscle'] as String?) ?? (json['target'] as String? ?? '');
-
-    final BenchmarkType benchmarkType = _benchmarkTypeFromJson(
-      json['benchmarkType'],
-      id: id,
-      name: name,
-    );
+    final name = (json['name'] as String?) ?? '';
+    final target = (json['target'] as String?) ?? '';
+    final String targetMuscle = (json['targetMuscle'] as String?) ?? target;
+    final description = (json['description'] as String?) ?? '';
 
     return Exercise(
       id: id,
       name: name,
-      bodyPart: json['bodyPart'] as String? ?? '',
+      bodyPart: (json['bodyPart'] as String?) ?? '',
       target: target,
       targetMuscle: targetMuscle,
-      benchmarkType: benchmarkType,
-      equipment: json['equipment'] as String? ?? '',
-      gifUrl: json['gifUrl'] as String? ?? '',
-      secondaryMuscles: (json['secondaryMuscles'] as List?)
-              ?.map((e) => e.toString())
-              .toList() ??
-          const [],
-      instructions: (json['instructions'] as List?)
-              ?.map((e) => e.toString())
-              .toList() ??
-          const [],
+      benchmarkType: _benchmarkTypeFromJson(json['benchmarkType'], id: id, name: name),
+      equipment: (json['equipment'] as String?) ?? '',
+      gifUrl: (json['gifUrl'] as String?) ?? '',
+      secondaryMuscles: (json['secondaryMuscles'] is List)
+          ? List<String>.from((json['secondaryMuscles'] as List).map((e) => e.toString()))
+          : <String>[],
+      instructions: (json['instructions'] is List)
+          ? List<String>.from((json['instructions'] as List).map((e) => e.toString()))
+          : <String>[],
+      description: description,
     );
   }
 
@@ -76,6 +103,7 @@ class Exercise {
       'gifUrl': gifUrl,
       'secondaryMuscles': secondaryMuscles,
       'instructions': instructions,
+      'description': description,
     };
   }
 

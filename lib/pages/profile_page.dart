@@ -46,6 +46,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Future<void> _loadProfile() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
         _error = 'Not logged in';
@@ -66,10 +67,12 @@ class _ProfilePageState extends State<ProfilePage> {
         _goal = (data['goal'] ?? 'maintain') as String;
         _experience = (data['experienceLevel'] ?? 'beginner') as String;
       }
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
         _error = 'Failed to load profile';
