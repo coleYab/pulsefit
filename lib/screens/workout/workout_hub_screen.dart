@@ -116,30 +116,44 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
         ? '${plan.exerciseCount} exercises • Est. $estMinutes mins'
         : '${plan.exerciseCount} exercises • $scheduleText';
 
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF0E0F14) : theme.scaffoldBackgroundColor;
+    final cardBorder = isDark
+        ? (todayActive
+            ? const Color(0xFF4F46E5).withAlpha(90)
+            : Colors.white.withAlpha(25))
+        : theme.dividerColor.withValues(alpha: 0.6);
+    final titleColor = isDark
+        ? (todayActive ? const Color(0xFFD6DAFF) : const Color(0xFFBDEDE2))
+        : theme.colorScheme.onSurface;
+    final subtitleColor = isDark
+        ? const Color(0xFF9CA3AF)
+        : theme.colorScheme.onSurface.withValues(alpha: 0.65);
+
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF15161B),
-            Color(0xFF0E0F14),
-          ],
-        ),
+        color: cardBg,
         border: Border.all(
-          color: todayActive
-              ? const Color(0xFF4F46E5).withAlpha(90)
-              : Colors.white.withAlpha(25),
+          color: cardBorder,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(80),
-            blurRadius: 18,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        boxShadow: isDark
+            ? [
+                BoxShadow(
+                  color: Colors.black.withAlpha(80),
+                  blurRadius: 18,
+                  offset: const Offset(0, 10),
+                ),
+              ]
+            : const [
+                BoxShadow(
+                  color: Color(0x0D000000),
+                  blurRadius: 10,
+                  offset: Offset(0, 6),
+                ),
+              ],
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -155,21 +169,90 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: todayActive
-                          ? const Color(0xFFD6DAFF)
-                          : const Color(0xFFBDEDE2),
+                      color: titleColor,
                       fontSize: 20,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(
+                PopupMenuButton<String>(
+                  icon: Icon(
                     Icons.more_vert,
-                    color: Color(0xFF9CA3AF),
+                    color: isDark
+                        ? const Color(0xFF9CA3AF)
+                        : theme.colorScheme.onSurface.withValues(alpha: 0.6),
                     size: 20,
                   ),
-                  onPressed: () {},
+                  color: theme.cardColor,
+                  onSelected: (value) async {
+                    if (value == 'edit') {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => PlanBuilderPage(
+                            allExercises: allExercises,
+                            initialPlan: plan,
+                            onSave: (updatedPlan) async {
+                              await _planRepository.upsertPlan(updatedPlan);
+                              if (!mounted) return;
+                              setState(() {
+                                _plansFuture = _planRepository.loadPlans();
+                                _schedulesFuture = _scheduleRepository
+                                    .getAllSchedulesByPlanId();
+                              });
+                            },
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+
+                    if (value == 'delete') {
+                      final confirmed = await showDialog<bool>(
+                        context: context,
+                        builder: (dialogContext) {
+                          return AlertDialog(
+                            title: const Text('Delete routine'),
+                            content: Text(
+                              'Are you sure you want to delete "${plan.name}"?',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.of(dialogContext).pop(false),
+                                child: const Text('Cancel'),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.of(dialogContext).pop(true),
+                                child: const Text('Delete'),
+                              ),
+                            ],
+                          );
+                        },
+                      );
+
+                      if (confirmed != true) return;
+
+                      await _planRepository.deletePlan(plan.id);
+                      await _scheduleRepository.deleteSchedule(plan.id);
+                      if (!mounted) return;
+                      setState(() {
+                        _plansFuture = _planRepository.loadPlans();
+                        _schedulesFuture =
+                            _scheduleRepository.getAllSchedulesByPlanId();
+                      });
+                    }
+                  },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      value: 'edit',
+                      child: Text('Edit'),
+                    ),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Text('Delete'),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -193,8 +276,8 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
             const SizedBox(height: 10),
             Text(
               subtitle,
-              style: const TextStyle(
-                color: Color(0xFF9CA3AF),
+              style: TextStyle(
+                color: subtitleColor,
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
               ),
@@ -222,7 +305,9 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                         shape: BoxShape.circle,
                         color: (schedule?.weekdays.contains(d) ?? false)
                             ? const Color(0xFF4F46E5)
-                            : const Color(0xFF1F2937),
+                            : (isDark
+                                ? const Color(0xFF1F2937)
+                                : theme.colorScheme.surfaceContainerHighest),
                       ),
                       child: Center(
                         child: Text(
@@ -230,7 +315,10 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                           style: TextStyle(
                             color: (schedule?.weekdays.contains(d) ?? false)
                                 ? Colors.white
-                                : const Color(0xFF64748B),
+                                : (isDark
+                                    ? const Color(0xFF64748B)
+                                    : theme.colorScheme.onSurface
+                                        .withValues(alpha: 0.6)),
                             fontWeight: FontWeight.w700,
                             fontSize: 12,
                           ),
@@ -257,10 +345,14 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                     width: 56,
                     height: 56,
                     decoration: BoxDecoration(
-                      color: Colors.white.withAlpha(14),
+                      color: isDark
+                          ? Colors.white.withAlpha(14)
+                          : theme.colorScheme.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: Colors.white.withAlpha(22),
+                        color: isDark
+                            ? Colors.white.withAlpha(22)
+                            : theme.dividerColor.withValues(alpha: 0.6),
                       ),
                     ),
                     child: const Icon(
@@ -292,10 +384,10 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                         });
                       },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: todayActive
-                            ? const Color(0xFF4F46E5)
-                            : const Color(0xFF1F2937),
-                        foregroundColor: Colors.white,
+                        backgroundColor:
+                            todayActive ? theme.colorScheme.primary : null,
+                        foregroundColor:
+                            todayActive ? theme.colorScheme.onPrimary : null,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -333,13 +425,20 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
     required Color iconColor,
     required String label,
   }) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
-        color: Colors.white.withAlpha(18),
+        color: isDark
+            ? Colors.white.withAlpha(18)
+            : theme.colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: Colors.white.withAlpha(24),
+          color: isDark
+              ? Colors.white.withAlpha(24)
+              : theme.dividerColor.withValues(alpha: 0.6),
         ),
       ),
       child: Row(
@@ -349,8 +448,10 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
           const SizedBox(width: 8),
           Text(
             label,
-            style: const TextStyle(
-              color: Color(0xFFE5E7EB),
+            style: TextStyle(
+              color: isDark
+                  ? const Color(0xFFE5E7EB)
+                  : theme.colorScheme.onSurface.withValues(alpha: 0.8),
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -931,8 +1032,11 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => WorkoutPage(
-          workoutName: workoutName,
+        builder: (_) => ChangeNotifierProvider.value(
+          value: workoutData,
+          child: WorkoutPage(
+            workoutName: workoutName,
+          ),
         ),
       ),
     );

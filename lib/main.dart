@@ -1,6 +1,7 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:gym_app/core/router/app_router.dart';
 import 'package:gym_app/core/navigation/navigation_controller.dart';
 import 'package:gym_app/core/theme/theme_controller.dart';
@@ -60,14 +61,17 @@ class MyApp extends StatelessWidget {
     const accentBlue = Color(0xFF2979FF);
 
     const primary1 = Color(0xFF92A3FD);
-    const textBlack = Color(0xFF1D1617);
-    const textGray = Color(0xFF786F72);
+    const slate50 = Color(0xFFF8FAFC);
+    const slate900 = Color(0xFF0F172A);
+    const slate500 = Color(0xFF64748B);
+    const slate200 = Color(0xFFE2E8F0);
+    const slate100 = Color(0xFFF1F5F9);
 
     return MaterialApp.router(
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.light,
-        scaffoldBackgroundColor: Colors.white,
+        scaffoldBackgroundColor: slate50,
         cardColor: Colors.white,
         colorScheme: const ColorScheme.light(
           primary: primary1,
@@ -75,19 +79,19 @@ class MyApp extends StatelessWidget {
           surface: Colors.white,
           onPrimary: Colors.white,
           onSecondary: Colors.white,
-          onSurface: textBlack,
+          onSurface: slate900,
           onError: Colors.white,
           error: Colors.red,
         ),
-        fontFamily: 'Inter',
+        fontFamily: GoogleFonts.poppins().fontFamily,
         appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.white,
-          foregroundColor: textBlack,
+          backgroundColor: slate50,
+          foregroundColor: slate900,
           elevation: 0,
         ),
         bottomNavigationBarTheme: const BottomNavigationBarThemeData(
           selectedItemColor: primary1,
-          unselectedItemColor: textGray,
+          unselectedItemColor: slate500,
           showUnselectedLabels: true,
           type: BottomNavigationBarType.fixed,
         ),
@@ -100,10 +104,18 @@ class MyApp extends StatelessWidget {
           fillColor: Colors.white,
           border: OutlineInputBorder(
             borderRadius: BorderRadius.all(Radius.circular(16)),
-            borderSide: BorderSide.none,
+            borderSide: BorderSide(color: slate200),
           ),
-          hintStyle: TextStyle(color: textGray),
-          labelStyle: TextStyle(color: textGray),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(16)),
+            borderSide: BorderSide(color: slate200),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(16)),
+            borderSide: BorderSide(color: primary1, width: 1.2),
+          ),
+          hintStyle: TextStyle(color: slate500, fontWeight: FontWeight.w500),
+          labelStyle: TextStyle(color: slate500, fontWeight: FontWeight.w500),
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
@@ -119,12 +131,81 @@ class MyApp extends StatelessWidget {
             ),
           ),
         ),
-        textTheme: const TextTheme(
-          bodyMedium: TextStyle(color: textBlack),
-          bodySmall: TextStyle(color: textGray),
-          titleMedium: TextStyle(color: textBlack, fontWeight: FontWeight.w600),
+        textTheme: GoogleFonts.poppinsTextTheme(const TextTheme(
+          displayLarge: TextStyle(
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.8,
+            color: slate900,
+          ),
+          displayMedium: TextStyle(
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.6,
+            color: slate900,
+          ),
+          displaySmall: TextStyle(
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.4,
+            color: slate900,
+          ),
+          headlineLarge: TextStyle(
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.6,
+            color: slate900,
+          ),
+          headlineMedium: TextStyle(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.4,
+            color: slate900,
+          ),
+          headlineSmall: TextStyle(
+            fontWeight: FontWeight.w700,
+            color: slate900,
+          ),
+          titleLarge: TextStyle(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
+            color: slate900,
+          ),
+          titleMedium: TextStyle(
+            color: slate900,
+            fontWeight: FontWeight.w600,
+          ),
+          titleSmall: TextStyle(
+            color: slate900,
+            fontWeight: FontWeight.w600,
+          ),
+          bodyLarge: TextStyle(
+            color: slate900,
+            fontWeight: FontWeight.w500,
+          ),
+          bodyMedium: TextStyle(
+            color: slate900,
+            fontWeight: FontWeight.w500,
+          ),
+          bodySmall: TextStyle(
+            color: slate500,
+            fontWeight: FontWeight.w500,
+          ),
+          labelLarge: TextStyle(
+            color: slate900,
+            fontWeight: FontWeight.w600,
+          ),
+          labelMedium: TextStyle(
+            color: slate500,
+            fontWeight: FontWeight.w600,
+          ),
+          labelSmall: TextStyle(
+            color: slate500,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.1,
+          ),
+        )),
+        dividerColor: slate200,
+        dividerTheme: const DividerThemeData(
+          color: slate100,
+          thickness: 1,
+          space: 1,
         ),
-        dividerColor: textGray,
       ),
       darkTheme: ThemeData(
         brightness: Brightness.dark,
@@ -135,7 +216,8 @@ class MyApp extends StatelessWidget {
           seedColor: accentBlue,
           brightness: Brightness.dark,
         ),
-        fontFamily: 'Inter',
+        fontFamily: GoogleFonts.poppins().fontFamily,
+        textTheme: GoogleFonts.poppinsTextTheme(ThemeData(brightness: Brightness.dark).textTheme),
         appBarTheme: const AppBarTheme(
           backgroundColor: Colors.black,
           foregroundColor: Colors.white,

@@ -6,11 +6,13 @@ import 'package:uuid/uuid.dart';
 class PlanBuilderPage extends StatefulWidget {
   final List<Exercise> allExercises;
   final void Function(WorkoutPlan) onSave;
+  final WorkoutPlan? initialPlan;
 
   const PlanBuilderPage({
     super.key,
     required this.allExercises,
     required this.onSave,
+    this.initialPlan,
   });
 
   @override
@@ -27,6 +29,25 @@ class _PlanBuilderPageState extends State<PlanBuilderPage> {
   final Map<String, TextEditingController> _weightControllers = {};
   final Map<String, TextEditingController> _distanceControllers = {};
   final Map<String, TextEditingController> _durationControllers = {};
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialPlan;
+    if (initial == null) return;
+
+    _nameController.text = initial.name;
+    for (final pex in initial.exercises) {
+      _selectedIds.add(pex.exerciseId);
+      _ensureControllers(pex.exerciseId);
+      _setsControllers[pex.exerciseId]?.text = pex.sets?.toString() ?? '';
+      _repsControllers[pex.exerciseId]?.text = pex.reps?.toString() ?? '';
+      _weightControllers[pex.exerciseId]?.text = pex.weight?.toString() ?? '';
+      _distanceControllers[pex.exerciseId]?.text = pex.distanceKm?.toString() ?? '';
+      _durationControllers[pex.exerciseId]?.text =
+          pex.durationMinutes?.toString() ?? '';
+    }
+  }
 
   @override
   void dispose() {
@@ -71,7 +92,7 @@ class _PlanBuilderPageState extends State<PlanBuilderPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Create routine'),
+        title: Text(widget.initialPlan == null ? 'Create routine' : 'Edit routine'),
       ),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -287,7 +308,7 @@ class _PlanBuilderPageState extends State<PlanBuilderPage> {
         .toList();
 
     final plan = WorkoutPlan(
-      id: const Uuid().v4(),
+      id: widget.initialPlan?.id ?? const Uuid().v4(),
       name: name,
       exercises: selectedExercises
           .map(

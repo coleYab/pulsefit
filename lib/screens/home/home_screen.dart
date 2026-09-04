@@ -134,9 +134,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => WorkoutPage(
-          workoutName: workoutName,
-          sessionDate: sessionDate,
+        builder: (_) => ChangeNotifierProvider.value(
+          value: workoutData,
+          child: WorkoutPage(
+            workoutName: workoutName,
+            sessionDate: sessionDate,
+          ),
         ),
       ),
     );

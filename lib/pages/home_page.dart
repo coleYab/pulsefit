@@ -378,11 +378,15 @@ class _HomePageState extends State<HomePage> {
   }
 
   void gotoWorkoutPage(String workoutName) {
+    final workoutData = context.read<WorkoutData>();
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => WorkoutPage(
-          workoutName: workoutName,
+        builder: (_) => ChangeNotifierProvider.value(
+          value: workoutData,
+          child: WorkoutPage(
+            workoutName: workoutName,
+          ),
         ),
       ),
     );

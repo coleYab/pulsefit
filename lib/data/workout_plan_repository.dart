@@ -46,6 +46,24 @@ class WorkoutPlanRepository {
     }
   }
 
+  Future<void> upsertPlan(WorkoutPlan plan) async {
+    final plans = await loadPlans();
+    final idx = plans.indexWhere((p) => p.id == plan.id);
+    final updated = [...plans];
+    if (idx >= 0) {
+      updated[idx] = plan;
+    } else {
+      updated.add(plan);
+    }
+    await savePlans(updated);
+
+    try {
+      await _syncService.upsertPlan(plan);
+    } catch (_) {
+      // ignore
+    }
+  }
+
   Future<void> addPlan(WorkoutPlan plan) async {
     final plans = await loadPlans();
     final updated = [...plans, plan];

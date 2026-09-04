@@ -3,7 +3,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'dart:ui';
 import 'package:gym_app/core/theme/theme_controller.dart';
-import 'package:gym_app/core/widgets/pulse_widgets.dart';
 import 'package:provider/provider.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -74,15 +73,16 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _sectionLabel(String title) {
+    final theme = Theme.of(context);
+    final isLight = theme.brightness == Brightness.light;
     return Padding(
       padding: const EdgeInsets.only(left: 4),
       child: Text(
         title.toUpperCase(),
         style: TextStyle(
-          color: Theme.of(context)
-              .colorScheme
-              .onSurface
-              .withValues(alpha: 0.55),
+          color: isLight
+              ? const Color(0xFF64748B)
+              : theme.colorScheme.onSurface.withValues(alpha: 0.55),
           fontSize: 12,
           fontWeight: FontWeight.w700,
           letterSpacing: 1.2,
@@ -102,15 +102,33 @@ class _ProfilePageState extends State<ProfilePage> {
     VoidCallback? onTap,
   }) {
     final theme = Theme.of(context);
+    final isLight = theme.brightness == Brightness.light;
     final onSurface = theme.colorScheme.onSurface;
     final titleColor =
         destructive ? const Color(0xFFEF4444) : onSurface;
-    final iconBg =
-        destructive ? const Color(0x33EF4444) : theme.cardColor;
-    final iconColor =
-        destructive
-            ? const Color(0xFFEF4444)
-            : onSurface.withValues(alpha: 0.65);
+
+    final iconBg = destructive
+        ? const Color(0x33EF4444)
+        : (isLight ? const Color(0xFFF1F5F9) : theme.cardColor);
+    final iconColor = destructive
+        ? const Color(0xFFEF4444)
+        : (isLight ? const Color(0xFF64748B) : onSurface.withValues(alpha: 0.65));
+
+    final menuBg = isLight ? Colors.white : theme.cardColor;
+    final menuBorderColor =
+        isLight ? const Color(0xFFE2E8F0) : theme.dividerColor.withValues(alpha: 0.35);
+    final chevronColor = isLight
+        ? const Color(0xFFCBD5E1)
+        : onSurface.withValues(alpha: 0.35);
+    final shadow = isLight
+        ? [
+            const BoxShadow(
+              color: Color(0x0D000000),
+              blurRadius: 6,
+              offset: Offset(0, 2),
+            ),
+          ]
+        : null;
 
     return Material(
       color: Colors.transparent,
@@ -120,11 +138,12 @@ class _ProfilePageState extends State<ProfilePage> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
-            color: theme.cardColor,
+            color: menuBg,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: theme.dividerColor.withValues(alpha: 0.35),
+              color: menuBorderColor,
             ),
+            boxShadow: shadow,
           ),
           child: Row(
             children: [
@@ -142,8 +161,8 @@ class _ProfilePageState extends State<ProfilePage> {
                   title,
                   style: TextStyle(
                     color: titleColor,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -153,9 +172,9 @@ class _ProfilePageState extends State<ProfilePage> {
                   child: Text(
                     value,
                     style: const TextStyle(
-                      color: Color(0xFF9E9E9E),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF64748B),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
@@ -168,7 +187,7 @@ class _ProfilePageState extends State<ProfilePage> {
               else if (!destructive)
                 Icon(
                   Icons.chevron_right,
-                  color: onSurface.withValues(alpha: 0.35),
+                  color: chevronColor,
                 ),
             ],
           ),
@@ -278,6 +297,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Widget _buildDashboard(ThemeController themeController) {
     final theme = Theme.of(context);
+    final isLight = theme.brightness == Brightness.light;
     final name = _nameController.text.trim().isEmpty
         ? 'Your Name'
         : _nameController.text.trim();
@@ -300,8 +320,19 @@ class _ProfilePageState extends State<ProfilePage> {
           color: theme.cardColor,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: theme.dividerColor.withValues(alpha: 0.35),
+            color: isLight
+                ? const Color(0xFFE2E8F0)
+                : theme.dividerColor.withValues(alpha: 0.35),
           ),
+          boxShadow: isLight
+              ? const [
+                  BoxShadow(
+                    color: Color(0x0D000000),
+                    blurRadius: 6,
+                    offset: Offset(0, 2),
+                  ),
+                ]
+              : null,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -317,10 +348,12 @@ class _ProfilePageState extends State<ProfilePage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: theme.colorScheme.onSurface
-                          .withValues(alpha: 0.65),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                      color: isLight
+                          ? const Color(0xFF64748B)
+                          : theme.colorScheme.onSurface.withValues(alpha: 0.65),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.1,
                     ),
                   ),
                 ),
@@ -331,8 +364,9 @@ class _ProfilePageState extends State<ProfilePage> {
               value,
               style: TextStyle(
                 color: theme.colorScheme.onSurface,
-                fontSize: 18,
+                fontSize: 28,
                 fontWeight: FontWeight.w800,
+                letterSpacing: isLight ? -0.6 : null,
               ),
             ),
           ],
@@ -351,12 +385,14 @@ class _ProfilePageState extends State<ProfilePage> {
             automaticallyImplyLeading: false,
             toolbarHeight: 72,
             titleSpacing: 16,
-            title: const Text(
+            title: Text(
               'Profile',
               style: TextStyle(
-                color: Colors.white,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
+                color:
+                    isLight ? const Color(0xFF0F172A) : Colors.white,
+                fontSize: isLight ? 28 : 20,
+                fontWeight: FontWeight.w800,
+                letterSpacing: isLight ? -0.6 : null,
               ),
             ),
             actions: [
@@ -367,13 +403,17 @@ class _ProfilePageState extends State<ProfilePage> {
                     color: theme.cardColor,
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(
-                      color: theme.dividerColor.withValues(alpha: 0.35),
+                      color: isLight
+                          ? const Color(0xFFE2E8F0)
+                          : theme.dividerColor.withValues(alpha: 0.35),
                     ),
                   ),
                   child: IconButton(
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.settings,
-                      color: Color(0xFF9E9E9E),
+                      color: isLight
+                          ? const Color(0xFF94A3B8)
+                          : const Color(0xFF9E9E9E),
                     ),
                     onPressed: () {},
                   ),
@@ -384,14 +424,19 @@ class _ProfilePageState extends State<ProfilePage> {
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                 child: Container(
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0x66121212),
-                        Color(0x00000000),
-                      ],
+                      colors: isLight
+                          ? const [
+                              Color(0xCCF8FAFC),
+                              Color(0x00F8FAFC),
+                            ]
+                          : const [
+                              Color(0x66121212),
+                              Color(0x00000000),
+                            ],
                     ),
                   ),
                 ),
@@ -414,15 +459,21 @@ class _ProfilePageState extends State<ProfilePage> {
                             padding: const EdgeInsets.all(4),
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: theme.cardColor,
+                              color: isLight
+                                  ? const Color(0xFFFFFFFF)
+                                  : theme.cardColor,
                               border: Border.all(
-                                color: theme.colorScheme.primary,
+                                color: isLight
+                                    ? const Color(0xFFE2E8F0)
+                                    : theme.colorScheme.primary,
                                 width: 2,
                               ),
                             ),
                             child: ClipOval(
                               child: Container(
-                                color: theme.cardColor,
+                                color: isLight
+                                    ? const Color(0xFFFFFFFF)
+                                    : theme.cardColor,
                                 child: Image.network(
                                   'https://api.dicebear.com/7.x/avataaars/png?seed=$name',
                                   fit: BoxFit.cover,
@@ -438,10 +489,14 @@ class _ProfilePageState extends State<ProfilePage> {
                               child: Container(
                                 padding: const EdgeInsets.all(6),
                                 decoration: BoxDecoration(
-                                  color: theme.colorScheme.primary,
+                                  color: isLight
+                                      ? const Color(0xFF64748B)
+                                      : theme.colorScheme.primary,
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                    color: Colors.black,
+                                    color: isLight
+                                        ? const Color(0xFFE2E8F0)
+                                        : Colors.black,
                                     width: 2,
                                   ),
                                 ),
@@ -464,10 +519,12 @@ class _ProfilePageState extends State<ProfilePage> {
                               name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
+                              style: TextStyle(
+                                color: isLight
+                                    ? const Color(0xFF0F172A)
+                                    : Colors.white,
+                                fontSize: 24,
+                                fontWeight: FontWeight.w700,
                                 height: 1.1,
                               ),
                             ),
@@ -487,20 +544,26 @@ class _ProfilePageState extends State<ProfilePage> {
                                 vertical: 5,
                               ),
                               decoration: BoxDecoration(
-                                color: theme.cardColor,
+                                color: isLight
+                                    ? const Color(0xFFF1F5F9)
+                                    : theme.cardColor,
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
-                                  color: theme.dividerColor.withValues(alpha: 0.35),
+                                  color: isLight
+                                      ? const Color(0xFFE2E8F0)
+                                      : theme.dividerColor.withValues(alpha: 0.35),
                                 ),
                               ),
                               child: Text(
                                 expText.toUpperCase(),
                                 style: TextStyle(
-                                  color: theme.colorScheme.onSurface
-                                      .withValues(alpha: 0.65),
+                                  color: isLight
+                                      ? const Color(0xFF475569)
+                                      : theme.colorScheme.onSurface
+                                          .withValues(alpha: 0.7),
                                   fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.1,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.0,
                                 ),
                               ),
                             ),

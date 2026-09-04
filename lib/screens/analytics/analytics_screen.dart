@@ -423,18 +423,39 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 },
                 calendarStyle: CalendarStyle(
                   todayDecoration: BoxDecoration(
-                    color: accent,
+                    color: Theme.of(context).colorScheme.primary,
                     shape: BoxShape.circle,
                   ),
-                  todayTextStyle: const TextStyle(color: Colors.white),
+                  todayTextStyle: TextStyle(
+                    color: Theme.of(context).colorScheme.onPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
                   selectedDecoration: BoxDecoration(
-                    color: accent,
+                    color: Theme.of(context).colorScheme.primary,
                     shape: BoxShape.circle,
                   ),
-                  selectedTextStyle: const TextStyle(color: Colors.white),
-                  outsideTextStyle: const TextStyle(color: Color(0xFF6B6B6B)),
-                  weekendTextStyle: const TextStyle(color: Colors.white),
-                  defaultTextStyle: const TextStyle(color: Colors.white),
+                  selectedTextStyle: TextStyle(
+                    color: Theme.of(context).colorScheme.onPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  outsideTextStyle: TextStyle(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.35),
+                  ),
+                  weekendTextStyle: TextStyle(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.8),
+                  ),
+                  defaultTextStyle: TextStyle(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.8),
+                  ),
                 ),
                 calendarBuilders: CalendarBuilders(
                   markerBuilder: (context, day, events) {

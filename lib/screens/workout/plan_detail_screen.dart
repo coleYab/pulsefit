@@ -127,7 +127,10 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => WorkoutPage(workoutName: workoutName),
+        builder: (_) => ChangeNotifierProvider.value(
+          value: workoutData,
+          child: WorkoutPage(workoutName: workoutName),
+        ),
       ),
     );
   }

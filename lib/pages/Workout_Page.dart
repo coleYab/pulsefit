@@ -25,13 +25,6 @@ class _WorkoutPageState extends State<WorkoutPage> {
   final TextEditingController distanceController = TextEditingController();
   final TextEditingController durationController = TextEditingController();
 
-  void onCheckboxChanged(String workoutName, String exerciseName) {
-    Provider.of<WorkoutData>(
-      context,
-      listen: false,
-    ).checkOffExercise(workoutName, exerciseName);
-  }
-
   // clear all fields
   void clear() {
     exerciseNameController.clear();
@@ -115,44 +108,157 @@ class _WorkoutPageState extends State<WorkoutPage> {
   }
 
   void createNewExercise() {
-    showDialog(
+    clear();
+    showModalBottomSheet<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Add a new exercise'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: exerciseNameController,
-              decoration: const InputDecoration(labelText: 'Exercise name'),
-            ),
-            TextField(
-              controller: weightController,
-              decoration: const InputDecoration(labelText: 'Weight (kg)'),
-            ),
-            TextField(
-              controller: repsController,
-              decoration: const InputDecoration(labelText: 'Reps'),
-            ),
-            TextField(
-              controller: setsController,
-              decoration: const InputDecoration(labelText: 'Sets'),
-            ),
-            TextField(
-              controller: distanceController,
-              decoration: const InputDecoration(labelText: 'Distance (km)'),
-            ),
-            TextField(
-              controller: durationController,
-              decoration: const InputDecoration(labelText: 'Duration (min)'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: cancel, child: const Text('Cancel')),
-          ElevatedButton(onPressed: save, child: const Text('Save')),
-        ],
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        final padBottom = MediaQuery.of(sheetContext).viewInsets.bottom;
+
+        InputDecoration deco({
+          required String label,
+          required IconData icon,
+          String? suffix,
+        }) {
+          return InputDecoration(
+            labelText: label,
+            prefixIcon: Icon(icon),
+            suffixText: suffix,
+            filled: true,
+            fillColor: theme.colorScheme.surfaceContainerHighest,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide.none,
+            ),
+          );
+        }
+
+        return Padding(
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + padBottom),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Add exercise',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () {
+                        Navigator.of(sheetContext).pop();
+                        clear();
+                      },
+                      icon: const Icon(Icons.close),
+                      tooltip: 'Close',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _pickExerciseFromLibrary,
+                    icon: const Icon(Icons.menu_book_outlined, size: 18),
+                    label: const Text('Pick from library'),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: exerciseNameController,
+                  textInputAction: TextInputAction.next,
+                  decoration: deco(label: 'Exercise name', icon: Icons.fitness_center),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: weightController,
+                        keyboardType:
+                            const TextInputType.numberWithOptions(decimal: true),
+                        textInputAction: TextInputAction.next,
+                        decoration: deco(label: 'Weight', icon: Icons.scale, suffix: 'kg'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: repsController,
+                        keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.next,
+                        decoration: deco(label: 'Reps', icon: Icons.repeat),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: setsController,
+                        keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.next,
+                        decoration: deco(label: 'Sets', icon: Icons.layers),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: durationController,
+                        keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.next,
+                        decoration: deco(label: 'Duration', icon: Icons.timer, suffix: 'min'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: distanceController,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  textInputAction: TextInputAction.done,
+                  decoration: deco(label: 'Distance', icon: Icons.route, suffix: 'km'),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.of(sheetContext).pop();
+                          clear();
+                        },
+                        child: const Text('Cancel'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: save,
+                        child: const Text('Save'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -295,6 +401,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
   Widget build(BuildContext context) {
     return Consumer<WorkoutData>(
       builder: (context, value, child) {
+        final theme = Theme.of(context);
         final workout = value.getRelevantWorkout(widget.workoutName);
 
         return Scaffold(
@@ -319,10 +426,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
               children: [
                 Text(
                   widget.workoutName,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -373,11 +478,15 @@ class _WorkoutPageState extends State<WorkoutPage> {
                 PulsePrimaryButton(
                   label: 'Start workout',
                   onPressed: () {
+                    final workoutData = context.read<WorkoutData>();
                     Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (_) => ActiveSessionScreen(
-                          workoutName: widget.workoutName,
-                          sessionDate: widget.sessionDate,
+                        builder: (_) => ChangeNotifierProvider.value(
+                          value: workoutData,
+                          child: ActiveSessionScreen(
+                            workoutName: widget.workoutName,
+                            sessionDate: widget.sessionDate,
+                          ),
                         ),
                       ),
                     );
@@ -386,11 +495,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
                 const SizedBox(height: 24),
                 const Text(
                   'Exercises',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 12),
                 Expanded(
@@ -407,10 +512,15 @@ class _WorkoutPageState extends State<WorkoutPage> {
                         distanceKm: exercise.distanceKm,
                         durationMinutes: exercise.durationMinutes,
                         isCompleted: exercise.isCompleted,
-                        onCheckboxChanged: (val) => onCheckboxChanged(
-                          widget.workoutName,
+                        onEdit: () => _editExercise(
                           exercise.name,
+                          exercise.weight,
+                          exercise.reps,
+                          exercise.sets,
+                          exercise.distanceKm,
+                          exercise.durationMinutes,
                         ),
+                        onDelete: () => _confirmDeleteExercise(exercise.name),
                         onTap: () => _editExercise(
                           exercise.name,
                           exercise.weight,
@@ -419,8 +529,6 @@ class _WorkoutPageState extends State<WorkoutPage> {
                           exercise.distanceKm,
                           exercise.durationMinutes,
                         ),
-                        onLongPress: () =>
-                            _confirmDeleteExercise(exercise.name),
                       );
                     },
                   ),
