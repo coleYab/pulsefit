@@ -427,11 +427,11 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                     shape: BoxShape.circle,
                   ),
                   todayTextStyle: const TextStyle(color: Colors.white),
-                  selectedDecoration: const BoxDecoration(
-                    color: Colors.white,
+                  selectedDecoration: BoxDecoration(
+                    color: accent,
                     shape: BoxShape.circle,
                   ),
-                  selectedTextStyle: const TextStyle(color: Colors.black),
+                  selectedTextStyle: const TextStyle(color: Colors.white),
                   outsideTextStyle: const TextStyle(color: Color(0xFF6B6B6B)),
                   weekendTextStyle: const TextStyle(color: Colors.white),
                   defaultTextStyle: const TextStyle(color: Colors.white),

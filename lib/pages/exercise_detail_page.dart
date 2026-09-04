@@ -78,7 +78,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
       exercise: widget.exercise,
       apiKey: apiKey,
       host: host,
-      resolution: 180,
+      resolution: 360,
     );
   }
 
@@ -252,14 +252,15 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
             .join(' ')
             .trim();
 
+    final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: Stack(
         children: [
           CustomScrollView(
             slivers: [
               SliverAppBar(
-                backgroundColor: Colors.black.withAlpha(200),
+                backgroundColor: theme.scaffoldBackgroundColor.withAlpha(230),
                 pinned: true,
                 elevation: 0,
                 leading: IconButton(
@@ -296,8 +297,8 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                       const SizedBox(height: 24),
                       LayoutBuilder(
                         builder: (context, constraints) {
-                          final side = constraints.maxWidth > 420
-                              ? 420.0
+                          final side = constraints.maxWidth > 520
+                              ? 520.0
                               : constraints.maxWidth;
 
                           return Center(
@@ -316,7 +317,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                                   children: [
                                     Center(
                                       child: Padding(
-                                        padding: const EdgeInsets.all(16.0),
+                                        padding: const EdgeInsets.all(8.0),
                                         child: ClipRRect(
                                           borderRadius: BorderRadius.circular(20),
                                           child: FutureBuilder<String>(
@@ -341,7 +342,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                                         'X-RapidAPI-Key': apiKey,
                                         'X-RapidAPI-Host': host,
                                       },
-                                      fit: BoxFit.contain,
+                                      fit: BoxFit.cover,
                                       fadeInDuration:
                                           const Duration(milliseconds: 250),
                                       placeholder: (context, _) =>

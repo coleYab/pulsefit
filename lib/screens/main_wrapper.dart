@@ -57,7 +57,7 @@ class _MainWrapperState extends State<MainWrapper> {
     ];
 
     return Scaffold(
-      appBar: index == 0
+      appBar: (index == 0 || index == 3)
           ? null
           : AppBar(
               titleSpacing: 16,

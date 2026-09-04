@@ -51,7 +51,312 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
           _showScrollToTop = shouldShow;
         });
       }
+
     });
+  }
+
+  bool _isScheduledForToday(PlanSchedule? schedule) {
+    if (schedule == null) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    switch (schedule.repeat) {
+      case 'daily':
+        return true;
+      case 'weekly':
+        return schedule.weekdays.contains(now.weekday);
+      case 'none':
+        final d = schedule.date == null ? null : DateTime.tryParse(schedule.date!);
+        if (d == null) return false;
+        final dd = DateTime(d.year, d.month, d.day);
+        return dd == today;
+      default:
+        return false;
+    }
+  }
+
+  String _weekdayLetter(int weekday) {
+    switch (weekday) {
+      case DateTime.monday:
+        return 'M';
+      case DateTime.tuesday:
+        return 'T';
+      case DateTime.wednesday:
+        return 'W';
+      case DateTime.thursday:
+        return 'T';
+      case DateTime.friday:
+        return 'F';
+      case DateTime.saturday:
+        return 'S';
+      case DateTime.sunday:
+        return 'S';
+      default:
+        return '';
+    }
+  }
+
+  String _formatTimeChip(PlanSchedule? schedule) {
+    if (schedule == null) return 'NO TIME';
+    return TimeOfDay(hour: schedule.hour, minute: schedule.minute)
+        .format(context)
+        .toUpperCase();
+  }
+
+  Widget _buildRoutineCard({
+    required WorkoutPlan plan,
+    required PlanSchedule? schedule,
+    required String? scheduleText,
+    required int estMinutes,
+    required List<Exercise> allExercises,
+  }) {
+    final todayActive = _isScheduledForToday(schedule);
+    final timeChip = _formatTimeChip(schedule);
+    final subtitle = scheduleText == null
+        ? '${plan.exerciseCount} exercises • Est. $estMinutes mins'
+        : '${plan.exerciseCount} exercises • $scheduleText';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF15161B),
+            Color(0xFF0E0F14),
+          ],
+        ),
+        border: Border.all(
+          color: todayActive
+              ? const Color(0xFF4F46E5).withAlpha(90)
+              : Colors.white.withAlpha(25),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withAlpha(80),
+            blurRadius: 18,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    plan.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: todayActive
+                          ? const Color(0xFFD6DAFF)
+                          : const Color(0xFFBDEDE2),
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(
+                    Icons.more_vert,
+                    color: Color(0xFF9CA3AF),
+                    size: 20,
+                  ),
+                  onPressed: () {},
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                _routineChip(
+                  icon: Icons.access_time,
+                  iconColor: const Color(0xFFF59E0B),
+                  label: timeChip,
+                ),
+                _routineChip(
+                  icon: Icons.fitness_center,
+                  iconColor: const Color(0xFF93C5FD),
+                  label: '${plan.exerciseCount} Exercises',
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              subtitle,
+              style: const TextStyle(
+                color: Color(0xFF9CA3AF),
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'SCHEDULE',
+              style: TextStyle(
+                color: Color(0xFF6B7280),
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.3,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                for (int d = 1; d <= 7; d++)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: (schedule?.weekdays.contains(d) ?? false)
+                            ? const Color(0xFF4F46E5)
+                            : const Color(0xFF1F2937),
+                      ),
+                      child: Center(
+                        child: Text(
+                          _weekdayLetter(d),
+                          style: TextStyle(
+                            color: (schedule?.weekdays.contains(d) ?? false)
+                                ? Colors.white
+                                : const Color(0xFF64748B),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                InkWell(
+                  onTap: () async {
+                    await _showScheduleSheet(plan);
+                    if (!mounted) return;
+                    setState(() {
+                      _schedulesFuture =
+                          _scheduleRepository.getAllSchedulesByPlanId();
+                    });
+                  },
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withAlpha(14),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: Colors.white.withAlpha(22),
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.calendar_month,
+                      color: Color(0xFF34D399),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: SizedBox(
+                    height: 56,
+                    child: ElevatedButton(
+                      onPressed: () async {
+                        if (todayActive) {
+                          _startPlan(plan, allExercises);
+                          return;
+                        }
+
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => PlanDetailScreen(plan: plan),
+                          ),
+                        );
+                        if (!mounted) return;
+                        setState(() {
+                          _schedulesFuture =
+                              _scheduleRepository.getAllSchedulesByPlanId();
+                        });
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: todayActive
+                            ? const Color(0xFF4F46E5)
+                            : const Color(0xFF1F2937),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (todayActive) ...[
+                            const Icon(Icons.play_arrow, size: 18),
+                            const SizedBox(width: 8),
+                          ],
+                          Text(
+                            todayActive ? 'START SESSION' : 'View Details',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _routineChip({
+    required IconData icon,
+    required Color iconColor,
+    required String label,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white.withAlpha(18),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: Colors.white.withAlpha(24),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: iconColor),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xFFE5E7EB),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -305,21 +610,19 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                 separatorBuilder: (_, __) => const SizedBox(width: 12),
                 itemBuilder: (context, index) {
                   final prog = featuredPrograms[index];
+                  final theme = Theme.of(context);
+                  final bg = theme.brightness == Brightness.dark
+                      ? theme.scaffoldBackgroundColor
+                      : theme.cardColor;
+                  final border = theme.dividerColor.withValues(alpha: 0.35);
                   return Container(
                     width: 220,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? const Color(0xFF1C1C1E)
-                          : Theme.of(context).cardColor,
+                      color: bg,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? const Color(0xFF2C2C2E)
-                            : Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.12),
+                        color: border,
                       ),
                     ),
                     child: Column(
@@ -331,7 +634,7 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurface,
+                            color: theme.colorScheme.onSurface,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -341,15 +644,15 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurface
+                            color: theme.colorScheme.onSurface
                                 .withValues(alpha: 0.65),
                             fontSize: 12,
                           ),
                         ),
                         const SizedBox(height: 8),
-                        TextButton(
+                        SizedBox(
+                          height: 34,
+                          child: ElevatedButton(
                           onPressed: () {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
@@ -357,7 +660,17 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                               ),
                             );
                           },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: theme.colorScheme.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            textStyle: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                           child: const Text('View program'),
+                          ),
                         ),
                       ],
                     ),
@@ -391,35 +704,54 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                   ),
                 );
               },
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.transparent,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .primary
-                        .withValues(alpha: 0.6),
+              child: _DashedRoundedRect(
+                radius: 18,
+                strokeWidth: 1.4,
+                dashLength: 8,
+                gapLength: 6,
+                color: Theme.of(context)
+                    .colorScheme
+                    .onSurface
+                    .withValues(alpha: 0.16),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    borderRadius: BorderRadius.circular(18),
                   ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Create new routine',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurface,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).cardColor,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurface
+                                .withValues(alpha: 0.14),
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.add,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
                       ),
-                    ),
-                    Icon(
-                      Icons.add,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ],
+                      const SizedBox(width: 12),
+                      Text(
+                        'Create new routine',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -454,79 +786,12 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                           ? null
                           : _formatScheduleSummary(schedule);
 
-                      return Card(
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? const Color(0xFF1E1E1E)
-                            : Theme.of(context).cardColor,
-                        margin: const EdgeInsets.only(bottom: 8),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: ListTile(
-                          onTap: () async {
-                            await Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => PlanDetailScreen(plan: plan),
-                              ),
-                            );
-                            if (!mounted) return;
-                            setState(() {
-                              _schedulesFuture =
-                                  _scheduleRepository.getAllSchedulesByPlanId();
-                            });
-                          },
-                          title: Text(
-                            plan.name,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.onSurface,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          subtitle: Text(
-                            scheduleText == null
-                                ? '${plan.exerciseCount} exercises • Est. $estMinutes mins'
-                                : '${plan.exerciseCount} exercises • $scheduleText',
-                            style: TextStyle(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurface
-                                  .withValues(alpha: 0.65),
-                              fontSize: 12,
-                            ),
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                tooltip: 'Schedule',
-                                icon: Icon(
-                                  Icons.calendar_month,
-                                  color: schedule == null
-                                      ? Theme.of(context)
-                                          .colorScheme
-                                          .onSurface
-                                          .withValues(alpha: 0.55)
-                                      : const Color(0xFF84F800),
-                                  size: 20,
-                                ),
-                                onPressed: () async {
-                                  await _showScheduleSheet(plan);
-                                  if (!mounted) return;
-                                  setState(() {
-                                    _schedulesFuture =
-                                        _scheduleRepository.getAllSchedulesByPlanId();
-                                  });
-                                },
-                              ),
-                              TextButton(
-                                onPressed: () {
-                                  _startPlan(plan, allExercises);
-                                },
-                                child: const Text('Start'),
-                              ),
-                            ],
-                          ),
-                        ),
+                      return _buildRoutineCard(
+                        plan: plan,
+                        schedule: schedule,
+                        scheduleText: scheduleText,
+                        estMinutes: estMinutes,
+                        allExercises: allExercises,
                       );
                     },
                   );
@@ -1258,6 +1523,88 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
       activeFilters: activeFilters,
       allLocalExercises: all,
     );
+  }
+}
+
+class _DashedRoundedRect extends StatelessWidget {
+  final Widget child;
+  final double radius;
+  final double strokeWidth;
+  final double dashLength;
+  final double gapLength;
+  final Color color;
+
+  const _DashedRoundedRect({
+    required this.child,
+    required this.radius,
+    required this.strokeWidth,
+    required this.dashLength,
+    required this.gapLength,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: _DashedRoundedRectPainter(
+        radius: radius,
+        strokeWidth: strokeWidth,
+        dashLength: dashLength,
+        gapLength: gapLength,
+        color: color,
+      ),
+      child: child,
+    );
+  }
+}
+
+class _DashedRoundedRectPainter extends CustomPainter {
+  final double radius;
+  final double strokeWidth;
+  final double dashLength;
+  final double gapLength;
+  final Color color;
+
+  const _DashedRoundedRectPainter({
+    required this.radius,
+    required this.strokeWidth,
+    required this.dashLength,
+    required this.gapLength,
+    required this.color,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(radius),
+    );
+
+    final path = Path()..addRRect(rrect);
+    final metrics = path.computeMetrics().toList();
+    for (final metric in metrics) {
+      double distance = 0;
+      while (distance < metric.length) {
+        final next = distance + dashLength;
+        final extract = metric.extractPath(distance, next.clamp(0, metric.length));
+        canvas.drawPath(extract, paint);
+        distance = next + gapLength;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedRoundedRectPainter oldDelegate) {
+    return oldDelegate.radius != radius ||
+        oldDelegate.strokeWidth != strokeWidth ||
+        oldDelegate.dashLength != dashLength ||
+        oldDelegate.gapLength != gapLength ||
+        oldDelegate.color != color;
   }
 }
 
