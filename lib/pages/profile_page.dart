@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'dart:ui';
 import 'package:gym_app/core/theme/theme_controller.dart';
 import 'package:provider/provider.dart';
+import 'package:gym_app/pages/privacy_policy_page.dart';
+import 'package:gym_app/pages/contact_us_page.dart';
 
 class ProfilePage extends StatefulWidget {
   final bool showScaffold;
@@ -395,31 +397,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 letterSpacing: isLight ? -0.6 : null,
               ),
             ),
-            actions: [
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: theme.cardColor,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: isLight
-                          ? const Color(0xFFE2E8F0)
-                          : theme.dividerColor.withValues(alpha: 0.35),
-                    ),
-                  ),
-                  child: IconButton(
-                    icon: Icon(
-                      Icons.settings,
-                      color: isLight
-                          ? const Color(0xFF94A3B8)
-                          : const Color(0xFF9E9E9E),
-                    ),
-                    onPressed: () {},
-                  ),
-                ),
-              ),
-            ],
+            actions: const [],
             flexibleSpace: ClipRect(
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
@@ -740,13 +718,28 @@ class _ProfilePageState extends State<ProfilePage> {
                         _menuItem(
                           icon: Icons.mail_outline,
                           title: 'Contact Us',
-                          onTap: () {},
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const ContactUsPage(
+                                  email: '',
+                                  githubUrl: '',
+                                ),
+                              ),
+                            );
+                          },
                         ),
                         const SizedBox(height: 10),
                         _menuItem(
                           icon: Icons.shield_outlined,
                           title: 'Privacy Policy',
-                          onTap: () {},
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const PrivacyPolicyPage(),
+                              ),
+                            );
+                          },
                         ),
                         const SizedBox(height: 10),
                         _menuItem(
@@ -754,6 +747,31 @@ class _ProfilePageState extends State<ProfilePage> {
                           title: 'Log Out',
                           destructive: true,
                           onTap: () async {
+                            final confirmed = await showDialog<bool>(
+                              context: context,
+                              builder: (dialogContext) {
+                                return AlertDialog(
+                                  title: const Text('Log out'),
+                                  content: const Text(
+                                    'Are you sure you want to log out of your account?',
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.of(dialogContext).pop(false),
+                                      child: const Text('Cancel'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.of(dialogContext).pop(true),
+                                      child: const Text('Log out'),
+                                    ),
+                                  ],
+                                );
+                              },
+                            );
+
+                            if (confirmed != true) return;
                             await FirebaseAuth.instance.signOut();
                           },
                         ),

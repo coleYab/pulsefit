@@ -22,6 +22,147 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+class _HeroScheduledList extends StatelessWidget {
+  final String subtitle;
+  final List<_ScheduledPlanForWeekday> items;
+  final void Function(WorkoutPlan plan) onOpenPlan;
+  final void Function(WorkoutPlan plan) onSchedule;
+  final void Function(WorkoutPlan plan) onStart;
+
+  const _HeroScheduledList({
+    super.key,
+    required this.subtitle,
+    required this.items,
+    required this.onOpenPlan,
+    required this.onSchedule,
+    required this.onStart,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        for (final item in items) ...[
+          _HeroScheduledSingle(
+            subtitle: subtitle,
+            item: item,
+            onOpenPlan: () => onOpenPlan(item.plan),
+            onSchedule: () => onSchedule(item.plan),
+            onStart: () => onStart(item.plan),
+          ),
+          const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+}
+
+class _HeroScheduledSingle extends StatelessWidget {
+  final String subtitle;
+  final _ScheduledPlanForWeekday item;
+  final VoidCallback onOpenPlan;
+  final VoidCallback onSchedule;
+  final VoidCallback onStart;
+
+  const _HeroScheduledSingle({
+    super.key,
+    required this.subtitle,
+    required this.item,
+    required this.onOpenPlan,
+    required this.onSchedule,
+    required this.onStart,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final time = TimeOfDay(
+      hour: item.schedule.hour,
+      minute: item.schedule.minute,
+    ).format(context);
+    final accent = Theme.of(context).colorScheme.primary;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            const Color(0xFF1C1C1E),
+            accent.withAlpha(28),
+          ],
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: accent.withAlpha(30),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  subtitle,
+                  style: TextStyle(
+                    color: accent,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                onPressed: onOpenPlan,
+                icon: const Icon(Icons.chevron_right, color: Colors.white70),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            item.plan.name,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Scheduled • $time',
+            style: const TextStyle(
+              color: Color(0xFF9E9E9E),
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: onSchedule,
+                  child: const Text('Schedule'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: onStart,
+                  child: const Text('Start'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _HomeScreenState extends State<HomeScreen> {
   final WorkoutPlanRepository _planRepository = WorkoutPlanRepository();
   final PlanScheduleRepository _scheduleRepository = PlanScheduleRepository();
@@ -382,14 +523,14 @@ class _HomeScreenState extends State<HomeScreen> {
                         switchInCurve: Curves.easeOut,
                         switchOutCurve: Curves.easeIn,
                         child: hasWorkout
-                            ? _HeroScheduled(
+                            ? _HeroScheduledList(
                                 key: ValueKey<String>('hero-scheduled-$subtitle-${items.first.plan.id}'),
                                 subtitle: subtitle,
                                 items: items,
-                                onOpenPlan: () async {
+                                onOpenPlan: (plan) async {
                                   await Navigator.of(context).push(
                                     MaterialPageRoute(
-                                      builder: (_) => PlanDetailScreen(plan: items.first.plan),
+                                      builder: (_) => PlanDetailScreen(plan: plan),
                                     ),
                                   );
                                   if (!mounted) return;
@@ -399,21 +540,13 @@ class _HomeScreenState extends State<HomeScreen> {
                                         _scheduleRepository.getAllSchedulesByPlanId();
                                   });
                                 },
-                                onSchedule: () async {
-                                  await _openScheduleSheetForPlan(items.first.plan);
+                                onSchedule: (plan) async {
+                                  await _openScheduleSheetForPlan(plan);
                                 },
-                                onSeeAll: items.length <= 1
-                                    ? null
-                                    : () async {
-                                        await _showHeroPlansSheet(
-                                          date: _selectedDate,
-                                          items: items,
-                                        );
-                                      },
-                                onStart: () {
+                                onStart: (plan) {
                                   HapticFeedback.lightImpact();
                                   _startPlanFromHome(
-                                    items.first.plan,
+                                    plan,
                                     sessionDate: _selectedDate,
                                   );
                                 },

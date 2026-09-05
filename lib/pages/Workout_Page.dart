@@ -48,14 +48,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
     if (selectedName == null) return;
 
-    exerciseNameController.text = selectedName;
-    weightController.clear();
-    repsController.clear();
-    setsController.clear();
-    distanceController.clear();
-    durationController.clear();
-
-    createNewExercise();
+    _openAddExerciseSheet(presetName: selectedName);
   }
 
   // save exercise
@@ -104,11 +97,33 @@ class _WorkoutPageState extends State<WorkoutPage> {
     );
 
     Navigator.pop(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Added "$name" to ${widget.workoutName}.')),
+    );
     clear();
   }
 
   void createNewExercise() {
-    clear();
+    _openAddExerciseSheet(clearExisting: true);
+  }
+
+  void _openAddExerciseSheet({
+    bool clearExisting = false,
+    String? presetName,
+  }) {
+    if (clearExisting) {
+      clear();
+    }
+
+    if (presetName != null && presetName.trim().isNotEmpty) {
+      exerciseNameController.text = presetName.trim();
+      weightController.clear();
+      repsController.clear();
+      setsController.clear();
+      distanceController.clear();
+      durationController.clear();
+    }
+
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,

@@ -2,6 +2,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:gym_app/data/exercise_model.dart';
+import 'package:gym_app/data/workout_plan.dart';
+import 'package:gym_app/data/workout_plan_repository.dart';
 
 class _ExerciseGifUrlCache {
   static final Map<String, String> _gifUrlByExerciseId = {};
@@ -62,6 +64,8 @@ class ExerciseDetailPage extends StatefulWidget {
 class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
   late Future<String> _gifUrlFuture;
 
+  final WorkoutPlanRepository _planRepository = WorkoutPlanRepository();
+
   static const String _difficulty = 'beginner';
   static const String _category = 'strength';
 
@@ -87,6 +91,124 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
     setState(() {
       _gifUrlFuture = _createGifFuture();
     });
+  }
+
+  Future<void> _addToProgram() async {
+    final messenger = ScaffoldMessenger.of(context);
+
+    List<WorkoutPlan> plans;
+    try {
+      plans = await _planRepository.loadPlans();
+    } catch (_) {
+      plans = const <WorkoutPlan>[];
+    }
+
+    if (!mounted) return;
+
+    if (plans.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('No routines found. Create a routine first.')),
+      );
+      return;
+    }
+
+    final selected = await showModalBottomSheet<WorkoutPlan>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Add to routine',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Choose where to add ${widget.exercise.displayName}.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: plans.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final plan = plans[index];
+                      return ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        tileColor: theme.colorScheme.surfaceContainerHighest,
+                        title: Text(
+                          plan.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text('${plan.exerciseCount} exercises'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(sheetContext).pop(plan),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (selected == null || !mounted) return;
+
+    final alreadyAdded = selected.exercises.any((e) => e.exerciseId == widget.exercise.id);
+    final updatedExercises = alreadyAdded
+        ? selected.exercises
+        : [
+            ...selected.exercises,
+            PlanExercise(
+              exerciseId: widget.exercise.id,
+              exerciseName: widget.exercise.displayName,
+            ),
+          ];
+
+    final updated = WorkoutPlan(
+      id: selected.id,
+      name: selected.name,
+      exercises: updatedExercises,
+    );
+
+    try {
+      await _planRepository.upsertPlan(updated);
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            alreadyAdded ? 'Already in ${selected.name}.' : 'Added to ${selected.name}.',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Failed to add exercise to routine.')),
+      );
+    }
   }
 
   String _capitalize(String raw) {
@@ -699,7 +821,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
               ),
               child: SafeArea(
                 child: ElevatedButton(
-                  onPressed: () {},
+                  onPressed: _addToProgram,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Theme.of(context).colorScheme.primary,
                     foregroundColor: Colors.white,

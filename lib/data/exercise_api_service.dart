@@ -149,4 +149,42 @@ class ExerciseApiService {
 
     return results;
   }
+
+  Future<Exercise> fetchExerciseById(String id) async {
+    final trimmed = id.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Exercise id is empty');
+    }
+
+    final uri = Uri.parse('$_baseUrl/exercises/exercise/$trimmed');
+    final response = await _getWithRateLimitRetry(uri);
+
+    if (response.statusCode != 200) {
+      if (response.statusCode == 429) {
+        throw Exception(
+          'RapidAPI rate limit reached (429). Please wait a bit and try again.',
+        );
+      }
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        final bodyPreview = response.body.length > 300
+            ? response.body.substring(0, 300)
+            : response.body;
+        throw Exception(
+          'RapidAPI credentials rejected (${response.statusCode}). Check RAPIDAPI_KEY / RAPIDAPI_HOST in .env.\n$bodyPreview',
+        );
+      }
+      final bodyPreview = response.body.length > 300
+          ? response.body.substring(0, 300)
+          : response.body;
+      throw Exception(
+        'Failed to load exercise $trimmed: ${response.statusCode} (${response.reasonPhrase ?? ''})\n$bodyPreview',
+      );
+    }
+
+    final decoded = json.decode(response.body);
+    if (decoded is! Map<String, dynamic>) {
+      throw Exception('Unexpected ExerciseDB response shape for exercise details');
+    }
+    return Exercise.fromJson(decoded);
+  }
 }

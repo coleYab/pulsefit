@@ -118,15 +118,12 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
 
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final cardBg = isDark ? const Color(0xFF0E0F14) : theme.scaffoldBackgroundColor;
+    final accent = theme.colorScheme.primary;
+    final cardBg = isDark ? theme.cardColor : theme.cardColor;
     final cardBorder = isDark
-        ? (todayActive
-            ? const Color(0xFF4F46E5).withAlpha(90)
-            : Colors.white.withAlpha(25))
-        : theme.dividerColor.withValues(alpha: 0.6);
-    final titleColor = isDark
-        ? (todayActive ? const Color(0xFFD6DAFF) : const Color(0xFFBDEDE2))
-        : theme.colorScheme.onSurface;
+        ? (todayActive ? accent.withAlpha(70) : Colors.white.withAlpha(18))
+        : theme.dividerColor.withValues(alpha: 0.55);
+    final titleColor = theme.colorScheme.onSurface;
     final subtitleColor = isDark
         ? const Color(0xFF9CA3AF)
         : theme.colorScheme.onSurface.withValues(alpha: 0.65);
@@ -142,14 +139,14 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
         boxShadow: isDark
             ? [
                 BoxShadow(
-                  color: Colors.black.withAlpha(80),
-                  blurRadius: 18,
-                  offset: const Offset(0, 10),
+                  color: Colors.black.withAlpha(55),
+                  blurRadius: 14,
+                  offset: const Offset(0, 8),
                 ),
               ]
             : const [
                 BoxShadow(
-                  color: Color(0x0D000000),
+                  color: Color(0x0A000000),
                   blurRadius: 10,
                   offset: Offset(0, 6),
                 ),
@@ -170,8 +167,8 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: titleColor,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -304,7 +301,7 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: (schedule?.weekdays.contains(d) ?? false)
-                            ? const Color(0xFF4F46E5)
+                            ? accent
                             : (isDark
                                 ? const Color(0xFF1F2937)
                                 : theme.colorScheme.surfaceContainerHighest),

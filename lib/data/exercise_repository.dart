@@ -51,6 +51,42 @@ class ExerciseRepository {
     }
   }
 
+  Future<Exercise> getExerciseDetailsById(String id) async {
+    final trimmed = id.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Exercise id is empty');
+    }
+
+    final current = await loadExercises();
+    final existingIndex = current.indexWhere((e) => e.id == trimmed);
+    final existing = existingIndex == -1 ? null : current[existingIndex];
+    if (existing != null && existing.instructions.isNotEmpty) {
+      return existing;
+    }
+
+    final fetched = await _apiService.fetchExerciseById(trimmed);
+
+    if (_inMemoryCache == null) {
+      _inMemoryCache = current;
+    }
+
+    if (existingIndex == -1) {
+      _inMemoryCache = [..._inMemoryCache!, fetched];
+    } else {
+      final updated = [..._inMemoryCache!];
+      updated[existingIndex] = fetched;
+      _inMemoryCache = updated;
+    }
+
+    try {
+      await HiveService.writeCachedExercises(_inMemoryCache!);
+    } catch (e) {
+      debugPrint('Error updating cached exercise details: $e');
+    }
+
+    return fetched;
+  }
+
   Future<List<Exercise>> loadExercisesOrThrowIfOffline(
       Future<bool> Function() isOnline) async {
     try {

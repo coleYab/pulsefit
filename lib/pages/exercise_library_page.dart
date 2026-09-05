@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:gym_app/data/exercise_library.dart';
+import 'package:gym_app/data/exercise_model.dart';
+import 'package:gym_app/data/exercise_repository.dart';
 
 class ExerciseLibraryPage extends StatefulWidget {
   const ExerciseLibraryPage({super.key});
@@ -9,36 +10,78 @@ class ExerciseLibraryPage extends StatefulWidget {
 }
 
 class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
+  final ExerciseRepository _exerciseRepository = ExerciseRepository();
+
+  List<Exercise> _allExercises = const [];
+  bool _isLoading = true;
+  Object? _loadError;
+
   String _searchQuery = '';
   String? _selectedMuscle;
   String? _selectedEquipment;
   String? _selectedDifficulty;
 
+  @override
+  void initState() {
+    super.initState();
+    _loadExercises();
+  }
+
+  Future<void> _loadExercises() async {
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+
+    try {
+      final exercises = await _exerciseRepository.loadExercises();
+      if (!mounted) return;
+      setState(() {
+        _allExercises = exercises;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = e;
+        _isLoading = false;
+      });
+    }
+  }
+
   List<String> get _muscleGroups => {
-        for (final e in exerciseTemplates) e.primaryMuscleGroup,
+        for (final e in _allExercises)
+          if (e.bodyPart.trim().isNotEmpty) e.displayName.isEmpty ? e.bodyPart : e.bodyPart,
       }.toList()
         ..sort();
 
   List<String> get _equipmentTypes => {
-        for (final e in exerciseTemplates) e.equipment,
+        for (final e in _allExercises)
+          if (e.equipment.trim().isNotEmpty) e.displayEquipment,
       }.toList()
         ..sort();
 
   List<String> get _difficulties => {
-        for (final e in exerciseTemplates) e.difficulty,
+        for (final e in _allExercises)
+          if (e.targetMuscle.trim().isNotEmpty) e.displayTargetMuscle,
       }.toList()
         ..sort();
 
-  List<ExerciseTemplate> get _filteredExercises {
-    return exerciseTemplates.where((e) {
-      final matchesSearch = _searchQuery.isEmpty ||
-          e.name.toLowerCase().contains(_searchQuery.toLowerCase());
-      final matchesMuscle =
-          _selectedMuscle == null || e.primaryMuscleGroup == _selectedMuscle;
-      final matchesEquipment =
-          _selectedEquipment == null || e.equipment == _selectedEquipment;
-      final matchesDifficulty =
-          _selectedDifficulty == null || e.difficulty == _selectedDifficulty;
+  List<Exercise> get _filteredExercises {
+    final q = _searchQuery.trim().toLowerCase();
+
+    return _allExercises.where((e) {
+      final matchesSearch = q.isEmpty || e.name.toLowerCase().contains(q);
+
+      final matchesMuscle = _selectedMuscle == null ||
+          e.bodyPart.toLowerCase() == _selectedMuscle!.toLowerCase();
+
+      final matchesEquipment = _selectedEquipment == null ||
+          e.equipment.toLowerCase() == _selectedEquipment!.toLowerCase();
+
+      final matchesDifficulty = _selectedDifficulty == null ||
+          e.targetMuscle.toLowerCase() == _selectedDifficulty!.toLowerCase();
+
       return matchesSearch && matchesMuscle && matchesEquipment && matchesDifficulty;
     }).toList();
   }
@@ -82,7 +125,7 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
                   ),
                   const SizedBox(width: 8),
                   _buildDropdownFilter(
-                    label: 'Difficulty',
+                    label: 'Target',
                     value: _selectedDifficulty,
                     items: _difficulties,
                     onChanged: (val) => setState(() => _selectedDifficulty = val),
@@ -92,29 +135,45 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
             ),
             const SizedBox(height: 12),
             Expanded(
-              child: ListView.builder(
-                itemCount: _filteredExercises.length,
-                itemBuilder: (context, index) {
-                  final exercise = _filteredExercises[index];
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: ListTile(
-                      title: Text(exercise.name),
-                      subtitle: Text(
-                        '${exercise.primaryMuscleGroup} • '
-                        '${exercise.equipment} • '
-                        '${exercise.difficulty}',
-                      ),
-                      onTap: () {
-                        _showExerciseDetail(exercise);
-                      },
-                    ),
-                  );
-                },
-              ),
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : (_loadError != null)
+                      ? Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text('Failed to load exercises.'),
+                              const SizedBox(height: 8),
+                              ElevatedButton(
+                                onPressed: _loadExercises,
+                                child: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        )
+                      : ListView.builder(
+                          itemCount: _filteredExercises.length,
+                          itemBuilder: (context, index) {
+                            final exercise = _filteredExercises[index];
+                            return Card(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: ListTile(
+                                title: Text(exercise.displayName),
+                                subtitle: Text(
+                                  '${exercise.bodyPart} • '
+                                  '${exercise.displayEquipment} • '
+                                  '${exercise.displayTargetMuscle}',
+                                ),
+                                onTap: () {
+                                  _showExerciseDetail(exercise);
+                                },
+                              ),
+                            );
+                          },
+                        ),
             ),
           ],
         ),
@@ -147,7 +206,7 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
     );
   }
 
-  void _showExerciseDetail(ExerciseTemplate exercise) {
+  void _showExerciseDetail(Exercise exercise) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -159,6 +218,11 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
           expand: false,
           maxChildSize: 0.9,
           builder: (context, scrollController) {
+            final steps = exercise.instructions
+                .map((s) => s.trim())
+                .where((s) => s.isNotEmpty)
+                .toList();
+
             return SingleChildScrollView(
               controller: scrollController,
               padding: const EdgeInsets.all(16.0),
@@ -166,7 +230,7 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    exercise.name,
+                    exercise.displayName,
                     style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
@@ -174,9 +238,9 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '${exercise.primaryMuscleGroup} • '
-                    '${exercise.equipment} • '
-                    '${exercise.difficulty}',
+                    '${exercise.bodyPart} • '
+                    '${exercise.displayEquipment} • '
+                    '${exercise.displayTargetMuscle}',
                     style: TextStyle(color: Colors.grey[700]),
                   ),
                   const SizedBox(height: 16),
@@ -188,39 +252,24 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  ...exercise.instructions.map(
-                    (step) => Padding(
-                      padding: const EdgeInsets.only(bottom: 4.0),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('• '),
-                          Expanded(child: Text(step)),
-                        ],
+                  if (steps.isEmpty)
+                    Text(
+                      'No instructions available for this exercise.',
+                      style: TextStyle(color: Colors.grey[700]),
+                    )
+                  else
+                    ...steps.map(
+                      (step) => Padding(
+                        padding: const EdgeInsets.only(bottom: 4.0),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('• '),
+                            Expanded(child: Text(step)),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Common mistakes',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  ...exercise.commonMistakes.map(
-                    (mistake) => Padding(
-                      padding: const EdgeInsets.only(bottom: 4.0),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('• '),
-                          Expanded(child: Text(mistake)),
-                        ],
-                      ),
-                    ),
-                  ),
                   const SizedBox(height: 24),
                   SizedBox(
                     width: double.infinity,
@@ -228,7 +277,7 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
                       onPressed: () {
                         Navigator.of(context).pop();
                         Navigator.of(this.context)
-                            .pop<String>(exercise.name);
+                            .pop<String>(exercise.displayName);
                       },
                       icon: const Icon(Icons.add),
                       label: const Text('Add to workout'),
