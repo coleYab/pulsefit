@@ -164,6 +164,15 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }
 
+  String _formatPresetLabel(int seconds) {
+    if (seconds % 60 == 0) {
+      return '${seconds ~/ 60}m';
+    }
+    final minutes = seconds ~/ 60;
+    final rem = seconds % 60;
+    return '$minutes:${rem.toString().padLeft(2, '0')}';
+  }
+
   catalog.Exercise? _findCatalogExerciseByName(String name) {
     final needle = name.trim().toLowerCase();
     if (needle.isEmpty) return null;
@@ -186,7 +195,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     final existing = _setRowsByExerciseId[exercise.id];
     if (existing != null) return existing;
 
-    final rows = List<_SetRowState>.generate(1, (_) {
+    final targetSets = int.tryParse(exercise.sets.trim()) ?? 1;
+    final initialCount = targetSets < 1 ? 1 : targetSets;
+
+    final rows = List<_SetRowState>.generate(initialCount, (_) {
       return _SetRowState(
         weightController: TextEditingController(text: exercise.weight.trim()),
         repsController: TextEditingController(text: exercise.reps.trim()),
@@ -202,16 +214,53 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
 
     final last = rows.last;
 
+    final setsCount = rows.length;
+
     workoutData.updateExercise(
       widget.workoutName,
       exercise.name,
       exercise.name,
       last.weightController.text.trim(),
       last.repsController.text.trim(),
-      exercise.sets.trim(),
+      setsCount.toString(),
       distanceKm: exercise.distanceKm,
       durationMinutes: exercise.durationMinutes,
     );
+  }
+
+  void _addSetRow(Exercise exercise) {
+    final rows = _getOrCreateSetRows(exercise);
+    final seedWeight = rows.isNotEmpty ? rows.last.weightController.text : '';
+    final seedReps = rows.isNotEmpty ? rows.last.repsController.text : '';
+
+    setState(() {
+      rows.add(
+        _SetRowState(
+          weightController: TextEditingController(text: seedWeight),
+          repsController: TextEditingController(text: seedReps),
+        ),
+      );
+    });
+
+    final workoutData = context.read<WorkoutData>();
+    _applyLoggedSetsToWorkout(workoutData, exercise);
+  }
+
+  void _removeSetRow({
+    required WorkoutData workoutData,
+    required Exercise exercise,
+    required int rowIndex,
+  }) {
+    final rows = _setRowsByExerciseId[exercise.id];
+    if (rows == null || rows.isEmpty) return;
+    if (rows.length <= 1) return;
+
+    final removed = rows.removeAt(rowIndex);
+    removed.weightController.dispose();
+    removed.repsController.dispose();
+
+    setState(() {});
+    _applyLoggedSetsToWorkout(workoutData, exercise);
   }
 
   Widget _exercisePreview(BuildContext context, Exercise exercise) {
@@ -363,7 +412,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
                 const SizedBox(width: 10),
                 Expanded(child: cellHeader('REPS')),
                 const SizedBox(width: 10),
-                SizedBox(width: 46, child: cellHeader('DONE', align: Alignment.center)),
+                SizedBox(
+                  width: 46,
+                  child: cellHeader('DONE', align: Alignment.center),
+                ),
               ],
             ),
             const SizedBox(height: 10),
@@ -383,6 +435,21 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
                   ),
                 ),
             ],
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => _addSetRow(exercise),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Add set'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -461,6 +528,23 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
             ),
           ),
         ),
+        const SizedBox(width: 4),
+        SizedBox(
+          width: 36,
+          child: IconButton(
+            tooltip: 'Remove set',
+            iconSize: 18,
+            onPressed: () => _removeSetRow(
+              workoutData: workoutData,
+              exercise: exercise,
+              rowIndex: rowIndex,
+            ),
+            icon: Icon(
+              Icons.remove_circle_outline,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -497,7 +581,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
-          child: Text('${seconds ~/ 60}m'),
+          child: Text(_formatPresetLabel(seconds)),
         ),
       );
     }

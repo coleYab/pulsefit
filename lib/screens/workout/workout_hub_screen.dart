@@ -138,20 +138,7 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
     required int estMinutes,
     required List<Exercise> allExercises,
   }) {
-    final plannedExerciseCount = plan.exercises
-        .map((e) => e.exerciseId.trim())
-        .where((id) => id.isNotEmpty)
-        .toSet()
-        .length;
-
-    final workoutData = context.watch<WorkoutData>();
-    final liveExerciseCount = workoutData
-            .getWorkoutList()
-            .any((w) => w.name == plan.name)
-        ? workoutData.numberOfExercisesInWorkout(plan.name)
-        : null;
-
-    final exerciseCount = liveExerciseCount ?? plannedExerciseCount;
+    final exerciseCount = plan.exerciseCount;
     final effectiveEstMinutes = exerciseCount * 5;
     final todayActive = _isScheduledForToday(schedule);
     final timeChip = _formatTimeChip(schedule);
@@ -269,6 +256,14 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                         return;
                       }
 
+                      final workoutData = context.read<WorkoutData>();
+                      final oldWorkoutName = plan.name;
+                      if (workoutData
+                          .getWorkoutList()
+                          .any((w) => w.name == oldWorkoutName)) {
+                        workoutData.renameWorkout(oldWorkoutName, trimmed);
+                      }
+
                       final renamedPlan = WorkoutPlan(
                         id: plan.id,
                         name: trimmed,
@@ -299,6 +294,74 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                             initialPlan: plan,
                             onSave: (updatedPlan) async {
                               await _planRepository.upsertPlan(updatedPlan);
+
+                              final workoutData = context.read<WorkoutData>();
+                              final workoutName = updatedPlan.name;
+                              if (workoutData
+                                  .getWorkoutList()
+                                  .any((w) => w.name == workoutName)) {
+                                String normalize(String s) =>
+                                    s.trim().toLowerCase();
+
+                                final desiredByName = <String, PlanExercise>{
+                                  for (final e in updatedPlan.exercises)
+                                    normalize(e.exerciseName): e,
+                                };
+
+                                final workout =
+                                    workoutData.getRelevantWorkout(workoutName);
+                                final currentNames = workout.exercises
+                                    .map((e) => normalize(e.name))
+                                    .toList();
+
+                                // Delete exercises removed from the plan
+                                for (final nameKey in currentNames) {
+                                  if (!desiredByName.containsKey(nameKey)) {
+                                    final exName = workout.exercises
+                                        .firstWhere(
+                                            (e) => normalize(e.name) == nameKey)
+                                        .name;
+                                    workoutData.deleteExercise(
+                                        workoutName, exName);
+                                  }
+                                }
+
+                                // Add/update exercises from the plan
+                                for (final entry in desiredByName.entries) {
+                                  final pex = entry.value;
+                                  final exName = pex.exerciseName;
+                                  final exists = workoutData
+                                      .getRelevantWorkout(workoutName)
+                                      .exercises
+                                      .any((e) => normalize(e.name) == entry.key);
+
+                                  if (!exists) {
+                                    workoutData.addExercise(
+                                      workoutName,
+                                      exName,
+                                      pex.weight?.toString() ?? '',
+                                      pex.reps?.toString() ?? '',
+                                      pex.sets?.toString() ?? '',
+                                      distanceKm: pex.distanceKm?.toString() ?? '',
+                                      durationMinutes:
+                                          pex.durationMinutes?.toString() ?? '',
+                                    );
+                                  } else {
+                                    workoutData.updateExercise(
+                                      workoutName,
+                                      exName,
+                                      exName,
+                                      pex.weight?.toString() ?? '',
+                                      pex.reps?.toString() ?? '',
+                                      pex.sets?.toString() ?? '',
+                                      distanceKm: pex.distanceKm?.toString() ?? '',
+                                      durationMinutes:
+                                          pex.durationMinutes?.toString() ?? '',
+                                    );
+                                  }
+                                }
+                              }
+
                               if (!mounted) return;
                               setState(() {
                               });

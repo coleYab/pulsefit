@@ -16,15 +16,52 @@ class WorkoutPlanRepository {
 
   Future<Box> _openBox() => Hive.openBox(_scopedBoxName());
 
+  WorkoutPlan _normalizePlan(WorkoutPlan plan) {
+    String norm(String s) => s.trim().toLowerCase();
+
+    final seen = <String>{};
+    final normalizedExercises = <PlanExercise>[];
+    for (final ex in plan.exercises) {
+      final id = norm(ex.exerciseId);
+      if (id.isEmpty) continue;
+      if (seen.contains(id)) continue;
+      seen.add(id);
+      normalizedExercises.add(ex);
+    }
+
+    if (normalizedExercises.length == plan.exercises.length) {
+      return plan;
+    }
+
+    return WorkoutPlan(
+      id: plan.id,
+      name: plan.name,
+      exercises: normalizedExercises,
+    );
+  }
+
   Future<List<WorkoutPlan>> loadPlans() async {
     final box = await _openBox();
     final raw = box.get(_keyPlans);
     if (raw is List) {
       try {
-        return raw
+        final parsed = raw
             .cast<Map>()
             .map((e) => WorkoutPlan.fromJson(Map<String, dynamic>.from(e)))
             .toList();
+
+        final normalized = parsed.map(_normalizePlan).toList();
+        final changed = normalized.asMap().entries.any(
+              (e) => e.value.exercises.length != parsed[e.key].exercises.length,
+            );
+        if (changed) {
+          await box.put(
+            _keyPlans,
+            normalized.map((p) => p.toJson()).toList(),
+          );
+        }
+
+        return normalized;
       } catch (_) {
         return const [];
       }
@@ -34,10 +71,11 @@ class WorkoutPlanRepository {
 
   Future<void> savePlans(List<WorkoutPlan> plans) async {
     final box = await _openBox();
-    await box.put(_keyPlans, plans.map((p) => p.toJson()).toList());
+    final normalized = plans.map(_normalizePlan).toList();
+    await box.put(_keyPlans, normalized.map((p) => p.toJson()).toList());
 
     // Best-effort write-through sync.
-    for (final p in plans) {
+    for (final p in normalized) {
       try {
         await _syncService.upsertPlan(p);
       } catch (_) {

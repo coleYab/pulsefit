@@ -535,8 +535,8 @@ class _ProfilePageState extends State<ProfilePage> {
                                 color: isLight
                                     ? const Color(0xFFFFFFFF)
                                     : theme.cardColor,
-                                child: Image.network(
-                                  'https://api.dicebear.com/7.x/avataaars/png?seed=$name',
+                                child: Image.asset(
+                                  'assets/img/u1.png',
                                   fit: BoxFit.cover,
                                 ),
                               ),

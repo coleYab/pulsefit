@@ -87,7 +87,7 @@ class ExerciseTile extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w400,
                           color: theme.colorScheme.onSurface,
                         ),
                       ),

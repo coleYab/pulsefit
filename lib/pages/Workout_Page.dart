@@ -3,6 +3,8 @@ import 'package:gym_app/components/exercise_tile.dart';
 import 'package:gym_app/core/widgets/pulse_widgets.dart';
 import 'package:gym_app/data/workout_data.dart';
 import 'package:gym_app/data/exercise_model.dart';
+import 'package:gym_app/data/workout_plan.dart';
+import 'package:gym_app/data/workout_plan_repository.dart';
 import 'package:gym_app/pages/exercise_library_page.dart';
 import 'package:gym_app/screens/session/active_session_screen.dart';
 import 'package:provider/provider.dart';
@@ -29,6 +31,60 @@ class _WorkoutPageState extends State<WorkoutPage> {
   Exercise? _selectedExercise;
   bool _isCardio = false;
   String _distanceUnit = 'km';
+
+  final WorkoutPlanRepository _planRepository = WorkoutPlanRepository();
+
+  Future<void> _syncPlanFromWorkout() async {
+    final workoutData = context.read<WorkoutData>();
+    final workoutName = widget.workoutName;
+
+    List<WorkoutPlan> plans;
+    try {
+      plans = await _planRepository.loadPlans();
+    } catch (_) {
+      return;
+    }
+
+    final idx = plans.indexWhere((p) => p.name == workoutName);
+    if (idx < 0) return;
+
+    final plan = plans[idx];
+    final workout = workoutData.getRelevantWorkout(workoutName);
+
+    String normalize(String s) => s.trim().toLowerCase();
+
+    final existingByName = <String, PlanExercise>{
+      for (final e in plan.exercises) normalize(e.exerciseName): e,
+    };
+
+    final syncedExercises = workout.exercises.map((e) {
+      final name = e.name.trim();
+      final key = normalize(name);
+      final existing = existingByName[key];
+      final stableId = existing?.exerciseId.trim().isNotEmpty == true
+          ? existing!.exerciseId
+          : key;
+
+      return PlanExercise(
+        exerciseId: stableId,
+        exerciseName: name,
+        sets: int.tryParse(e.sets.trim()),
+        reps: int.tryParse(e.reps.trim()),
+        weight: double.tryParse(e.weight.trim()),
+        weightUnit: e.weight.trim().isNotEmpty ? 'kg' : null,
+        distanceKm: double.tryParse(e.distanceKm.trim()),
+        durationMinutes: int.tryParse(e.durationMinutes.trim()),
+      );
+    }).toList();
+
+    await _planRepository.upsertPlan(
+      WorkoutPlan(
+        id: plan.id,
+        name: plan.name,
+        exercises: syncedExercises,
+      ),
+    );
+  }
 
   // clear all fields
   void clear() {
@@ -72,6 +128,18 @@ class _WorkoutPageState extends State<WorkoutPage> {
       return;
     }
 
+    final workoutData = Provider.of<WorkoutData>(context, listen: false);
+    final normalized = name.toLowerCase();
+    final relevantWorkout = workoutData.getRelevantWorkout(widget.workoutName);
+    if (relevantWorkout.exercises.any(
+      (e) => e.name.trim().toLowerCase() == normalized,
+    )) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('"$name" is already in ${widget.workoutName}.')),
+      );
+      return;
+    }
+
     final weightStr = weightController.text.trim();
     final repsStr = repsController.text.trim();
     final setsStr = setsController.text.trim();
@@ -108,7 +176,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
             ? (distance == null ? '' : (distance / 1000.0).toString())
             : distanceController.text;
 
-    Provider.of<WorkoutData>(context, listen: false).addExercise(
+    workoutData.addExercise(
       widget.workoutName,
       name,
       weightController.text,
@@ -117,6 +185,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
       distanceKm: distanceKm,
       durationMinutes: durationController.text,
     );
+
+    _syncPlanFromWorkout();
 
     Navigator.pop(context);
     ScaffoldMessenger.of(context).showSnackBar(
@@ -368,38 +438,105 @@ class _WorkoutPageState extends State<WorkoutPage> {
     distanceController.text = distanceKm;
     durationController.text = durationMinutes;
 
+    final isCardioEdit = distanceKm.trim().isNotEmpty ||
+        (durationMinutes.trim().isNotEmpty &&
+            weight.trim().isEmpty &&
+            reps.trim().isEmpty &&
+            sets.trim().isEmpty);
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Edit exercise'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: exerciseNameController,
-              decoration: const InputDecoration(labelText: 'Exercise name'),
-            ),
-            TextField(
-              controller: weightController,
-              decoration: const InputDecoration(labelText: 'Weight (kg)'),
-            ),
-            TextField(
-              controller: repsController,
-              decoration: const InputDecoration(labelText: 'Reps'),
-            ),
-            TextField(
-              controller: setsController,
-              decoration: const InputDecoration(labelText: 'Sets'),
-            ),
-            TextField(
-              controller: distanceController,
-              decoration: const InputDecoration(labelText: 'Distance (km)'),
-            ),
-            TextField(
-              controller: durationController,
-              decoration: const InputDecoration(labelText: 'Duration (min)'),
-            ),
-          ],
+        content: StatefulBuilder(
+          builder: (context, setDialogState) {
+            bool isCardio = isCardioEdit;
+
+            return SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: exerciseNameController,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'Exercise name'),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: weightController,
+                          enabled: !isCardio,
+                          keyboardType:
+                              const TextInputType.numberWithOptions(decimal: true),
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(labelText: 'Weight (kg)'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: repsController,
+                          enabled: !isCardio,
+                          keyboardType: TextInputType.number,
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(labelText: 'Reps'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: setsController,
+                          enabled: !isCardio,
+                          keyboardType: TextInputType.number,
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(labelText: 'Sets'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: durationController,
+                          enabled: isCardio,
+                          keyboardType: TextInputType.number,
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(labelText: 'Duration (min)'),
+                          onChanged: (_) {
+                            if (!isCardio) {
+                              setDialogState(() {
+                                isCardio = true;
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: distanceController,
+                    enabled: isCardio,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    textInputAction: TextInputAction.done,
+                    decoration: const InputDecoration(labelText: 'Distance (km)'),
+                    onChanged: (_) {
+                      if (!isCardio) {
+                        setDialogState(() {
+                          isCardio = true;
+                        });
+                      }
+                    },
+                  ),
+                ],
+              ),
+            );
+          },
         ),
         actions: [
           TextButton(onPressed: cancel, child: const Text('Cancel')),
@@ -416,21 +553,44 @@ class _WorkoutPageState extends State<WorkoutPage> {
               final distanceStr = distanceController.text.trim();
               final durationStr = durationController.text.trim();
 
-              num? weight = weightStr.isNotEmpty ? num.tryParse(weightStr) : null;
-              num? reps = repsStr.isNotEmpty ? num.tryParse(repsStr) : null;
-              num? sets = setsStr.isNotEmpty ? num.tryParse(setsStr) : null;
-              num? distance =
-                  distanceStr.isNotEmpty ? num.tryParse(distanceStr) : null;
-              num? duration =
-                  durationStr.isNotEmpty ? num.tryParse(durationStr) : null;
+              final isCardio = distanceStr.isNotEmpty ||
+                  (durationStr.isNotEmpty &&
+                      weightStr.isEmpty &&
+                      repsStr.isEmpty &&
+                      setsStr.isEmpty);
+
+              final effectiveWeightStr = isCardio ? '' : weightStr;
+              final effectiveRepsStr = isCardio ? '' : repsStr;
+              final effectiveSetsStr = isCardio ? '' : setsStr;
+              final effectiveDistanceStr = isCardio ? distanceStr : '';
+              final effectiveDurationStr = isCardio ? durationStr : '';
+
+              num? weight = effectiveWeightStr.isNotEmpty
+                  ? num.tryParse(effectiveWeightStr)
+                  : null;
+              num? reps = effectiveRepsStr.isNotEmpty
+                  ? num.tryParse(effectiveRepsStr)
+                  : null;
+              num? sets = effectiveSetsStr.isNotEmpty
+                  ? num.tryParse(effectiveSetsStr)
+                  : null;
+              num? distance = effectiveDistanceStr.isNotEmpty
+                  ? num.tryParse(effectiveDistanceStr)
+                  : null;
+              num? duration = effectiveDurationStr.isNotEmpty
+                  ? num.tryParse(effectiveDurationStr)
+                  : null;
 
               final invalid =
-                  (weightStr.isNotEmpty && (weight == null || weight <= 0 || weight > 1000)) ||
-                      (repsStr.isNotEmpty && (reps == null || reps <= 0 || reps > 100)) ||
-                      (setsStr.isNotEmpty && (sets == null || sets <= 0 || sets > 50)) ||
-                      (distanceStr.isNotEmpty &&
-                          (distance == null || distance <= 0 || distance > 500)) ||
-                      (durationStr.isNotEmpty &&
+                  (effectiveWeightStr.isNotEmpty &&
+                          (weight == null || weight <= 0 || weight > 1000)) ||
+                      (effectiveRepsStr.isNotEmpty &&
+                          (reps == null || reps <= 0 || reps > 100)) ||
+                      (effectiveSetsStr.isNotEmpty &&
+                          (sets == null || sets <= 0 || sets > 50)) ||
+                      (effectiveDistanceStr.isNotEmpty &&
+                          (distance == null || distance <= 0 || distance > 500000)) ||
+                      (effectiveDurationStr.isNotEmpty &&
                           (duration == null || duration <= 0 || duration > 2000));
 
               if (invalid) {
@@ -446,12 +606,13 @@ class _WorkoutPageState extends State<WorkoutPage> {
                 widget.workoutName,
                 originalName,
                 name,
-                weightController.text,
-                repsController.text,
-                setsController.text,
-                distanceKm: distanceController.text,
-                durationMinutes: durationController.text,
+                effectiveWeightStr,
+                effectiveRepsStr,
+                effectiveSetsStr,
+                distanceKm: effectiveDistanceStr,
+                durationMinutes: effectiveDurationStr,
               );
+              _syncPlanFromWorkout();
               Navigator.pop(context);
               clear();
             },
@@ -479,6 +640,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
                 widget.workoutName,
                 exerciseName,
               );
+              _syncPlanFromWorkout();
               Navigator.of(dialogContext).pop();
             },
             child: const Text('Delete'),

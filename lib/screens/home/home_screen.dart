@@ -11,7 +11,6 @@ import 'package:gym_app/data/workout_data.dart';
 import 'package:gym_app/data/workout_plan.dart';
 import 'package:gym_app/data/workout_plan_repository.dart';
 import 'package:gym_app/pages/workout_page.dart';
-import 'package:gym_app/screens/workout/plan_detail_screen.dart';
 import 'package:gym_app/screens/workout/plan_schedule_sheet.dart';
 import 'package:health/health.dart';
 import 'package:provider/provider.dart';
@@ -515,7 +514,6 @@ class _ActivityProgressCardState extends State<_ActivityProgressCard> {
 class _HeroScheduledList extends StatelessWidget {
   final String subtitle;
   final List<_ScheduledPlanForWeekday> items;
-  final void Function(WorkoutPlan plan) onOpenPlan;
   final void Function(WorkoutPlan plan) onSchedule;
   final void Function(WorkoutPlan plan) onStart;
 
@@ -523,7 +521,6 @@ class _HeroScheduledList extends StatelessWidget {
     super.key,
     required this.subtitle,
     required this.items,
-    required this.onOpenPlan,
     required this.onSchedule,
     required this.onStart,
   });
@@ -536,7 +533,6 @@ class _HeroScheduledList extends StatelessWidget {
           _HeroScheduledSingle(
             subtitle: subtitle,
             item: item,
-            onOpenPlan: () => onOpenPlan(item.plan),
             onSchedule: () => onSchedule(item.plan),
             onStart: () => onStart(item.plan),
           ),
@@ -550,7 +546,6 @@ class _HeroScheduledList extends StatelessWidget {
 class _HeroScheduledSingle extends StatelessWidget {
   final String subtitle;
   final _ScheduledPlanForWeekday item;
-  final VoidCallback onOpenPlan;
   final VoidCallback onSchedule;
   final VoidCallback onStart;
 
@@ -558,7 +553,6 @@ class _HeroScheduledSingle extends StatelessWidget {
     super.key,
     required this.subtitle,
     required this.item,
-    required this.onOpenPlan,
     required this.onSchedule,
     required this.onStart,
   });
@@ -604,11 +598,6 @@ class _HeroScheduledSingle extends StatelessWidget {
                     fontSize: 12,
                   ),
                 ),
-              ),
-              const Spacer(),
-              IconButton(
-                onPressed: onOpenPlan,
-                icon: const Icon(Icons.chevron_right, color: Colors.white70),
               ),
             ],
           ),
@@ -1039,19 +1028,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                 key: ValueKey<String>('hero-scheduled-$subtitle-${items.first.plan.id}'),
                                 subtitle: subtitle,
                                 items: items,
-                                onOpenPlan: (plan) async {
-                                  await Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) => PlanDetailScreen(plan: plan),
-                                    ),
-                                  );
-                                  if (!mounted) return;
-                                  setState(() {
-                                    _plansFuture = _planRepository.loadPlans();
-                                    _schedulesFuture =
-                                        _scheduleRepository.getAllSchedulesByPlanId();
-                                  });
-                                },
                                 onSchedule: (plan) async {
                                   await _openScheduleSheetForPlan(plan);
                                 },
@@ -1204,16 +1180,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             ],
                           ),
                         ),
-                        TextButton(
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => PlanDetailScreen(plan: it.plan),
-                              ),
-                            );
-                          },
-                          child: const Text('View'),
-                        ),
                       ],
                     ),
                   );
@@ -1313,17 +1279,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             ],
                           ),
                         ),
-                        TextButton(
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => PlanDetailScreen(plan: it.plan),
-                              ),
-                            );
-                          },
-                          child: const Text('View'),
-                        ),
-                        const SizedBox(width: 6),
                         ElevatedButton(
                           onPressed: () {
                             Navigator.of(context).pop();

@@ -315,13 +315,7 @@ class _HomePageState extends State<HomePage> {
                 itemCount: plans.length,
                 itemBuilder: (context, index) {
                   final plan = plans[index];
-                  final workoutData = context.watch<WorkoutData>();
-                  final liveExerciseCount = workoutData
-                          .getWorkoutList()
-                          .any((w) => w.name == plan.name)
-                      ? workoutData.numberOfExercisesInWorkout(plan.name)
-                      : null;
-                  final exerciseCount = liveExerciseCount ?? plan.exerciseCount;
+                  final exerciseCount = plan.exerciseCount;
                   final estMinutes = exerciseCount * 5;
                   return Card(
                     color: Theme.of(context).cardColor,

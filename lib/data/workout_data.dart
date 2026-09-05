@@ -231,6 +231,15 @@ class WorkoutData extends ChangeNotifier {
   }
   ) {
     Workout relevantWorkout = getRelevantWorkout(workoutName);
+
+    final normalized = exerciseName.trim().toLowerCase();
+    if (normalized.isNotEmpty &&
+        relevantWorkout.exercises.any(
+          (e) => e.name.trim().toLowerCase() == normalized,
+        )) {
+      return;
+    }
+
     relevantWorkout.exercises.add(
       Exercise(
         id: _generateExerciseId(workoutName, exerciseName),
