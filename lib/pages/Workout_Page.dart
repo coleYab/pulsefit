@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:gym_app/components/exercise_tile.dart';
 import 'package:gym_app/core/widgets/pulse_widgets.dart';
 import 'package:gym_app/data/workout_data.dart';
+import 'package:gym_app/data/exercise_model.dart';
 import 'package:gym_app/pages/exercise_library_page.dart';
 import 'package:gym_app/screens/session/active_session_screen.dart';
 import 'package:provider/provider.dart';
@@ -25,6 +26,10 @@ class _WorkoutPageState extends State<WorkoutPage> {
   final TextEditingController distanceController = TextEditingController();
   final TextEditingController durationController = TextEditingController();
 
+  Exercise? _selectedExercise;
+  bool _isCardio = false;
+  String _distanceUnit = 'km';
+
   // clear all fields
   void clear() {
     exerciseNameController.clear();
@@ -42,13 +47,22 @@ class _WorkoutPageState extends State<WorkoutPage> {
   }
 
   Future<void> _pickExerciseFromLibrary() async {
-    final selectedName = await Navigator.of(context).push<String>(
+    final selected = await Navigator.of(context).push<Exercise>(
       MaterialPageRoute(builder: (_) => const ExerciseLibraryPage()),
     );
 
-    if (selectedName == null) return;
+    if (selected == null) return;
 
-    _openAddExerciseSheet(presetName: selectedName);
+    _openAddExerciseSheet(presetExercise: selected);
+  }
+
+  bool _inferIsCardioFromExercise(Exercise ex) {
+    final bodyPart = ex.bodyPart.trim().toLowerCase();
+    final target = ex.target.trim().toLowerCase();
+    final targetMuscle = ex.targetMuscle.trim().toLowerCase();
+    return bodyPart == 'cardio' ||
+        target == 'cardiovascular system' ||
+        targetMuscle == 'cardiovascular system';
   }
 
   // save exercise
@@ -61,7 +75,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
     final weightStr = weightController.text.trim();
     final repsStr = repsController.text.trim();
     final setsStr = setsController.text.trim();
-    final distanceStr = distanceController.text.trim();
+    final distanceStr = _isCardio ? distanceController.text.trim() : '';
     final durationStr = durationController.text.trim();
 
     num? weight = weightStr.isEmpty ? null : num.tryParse(weightStr);
@@ -70,12 +84,14 @@ class _WorkoutPageState extends State<WorkoutPage> {
     num? distance = distanceStr.isEmpty ? null : num.tryParse(distanceStr);
     num? duration = durationStr.isEmpty ? null : num.tryParse(durationStr);
 
-    final invalid =
-        (weightStr.isNotEmpty && (weight == null || weight <= 0 || weight > 1000)) ||
-            (repsStr.isNotEmpty && (reps == null || reps <= 0 || reps > 100)) ||
-            (setsStr.isNotEmpty && (sets == null || sets <= 0 || sets > 50)) ||
-            (distanceStr.isNotEmpty && (distance == null || distance <= 0 || distance > 500)) ||
-            (durationStr.isNotEmpty && (duration == null || duration <= 0 || duration > 2000));
+    final invalid = (weightStr.isNotEmpty &&
+            (weight == null || weight <= 0 || weight > 1000)) ||
+        (repsStr.isNotEmpty && (reps == null || reps <= 0 || reps > 100)) ||
+        (setsStr.isNotEmpty && (sets == null || sets <= 0 || sets > 50)) ||
+        (distanceStr.isNotEmpty &&
+            (distance == null || distance <= 0 || distance > 500000)) ||
+        (durationStr.isNotEmpty &&
+            (duration == null || duration <= 0 || duration > 2000));
 
     if (invalid) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -86,13 +102,19 @@ class _WorkoutPageState extends State<WorkoutPage> {
       return;
     }
 
+    final distanceKm = !_isCardio
+        ? ''
+        : _distanceUnit == 'm'
+            ? (distance == null ? '' : (distance / 1000.0).toString())
+            : distanceController.text;
+
     Provider.of<WorkoutData>(context, listen: false).addExercise(
       widget.workoutName,
       name,
       weightController.text,
       repsController.text,
       setsController.text,
-      distanceKm: distanceController.text,
+      distanceKm: distanceKm,
       durationMinutes: durationController.text,
     );
 
@@ -109,14 +131,20 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
   void _openAddExerciseSheet({
     bool clearExisting = false,
-    String? presetName,
+    Exercise? presetExercise,
   }) {
     if (clearExisting) {
       clear();
+      _selectedExercise = null;
+      _isCardio = false;
+      _distanceUnit = 'km';
     }
 
-    if (presetName != null && presetName.trim().isNotEmpty) {
-      exerciseNameController.text = presetName.trim();
+    if (presetExercise != null && presetExercise.displayName.trim().isNotEmpty) {
+      _selectedExercise = presetExercise;
+      _isCardio = _inferIsCardioFromExercise(presetExercise);
+      _distanceUnit = 'km';
+      exerciseNameController.text = presetExercise.displayName.trim();
       weightController.clear();
       repsController.clear();
       setsController.clear();
@@ -154,124 +182,172 @@ class _WorkoutPageState extends State<WorkoutPage> {
           );
         }
 
-        return Padding(
-          padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + padBottom),
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + padBottom),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        'Add exercise',
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Add exercise',
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                         ),
+                        IconButton(
+                          onPressed: () {
+                            Navigator.of(sheetContext).pop();
+                            clear();
+                          },
+                          icon: const Icon(Icons.close),
+                          tooltip: 'Close',
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _pickExerciseFromLibrary,
+                        icon: const Icon(Icons.menu_book_outlined, size: 18),
+                        label: const Text('Pick from library'),
                       ),
                     ),
-                    IconButton(
-                      onPressed: () {
-                        Navigator.of(sheetContext).pop();
-                        clear();
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: exerciseNameController,
+                      textInputAction: TextInputAction.next,
+                      decoration: deco(label: 'Exercise name', icon: Icons.fitness_center),
+                      onChanged: (_) {
+                        if (_selectedExercise != null) {
+                          setSheetState(() {
+                            _selectedExercise = null;
+                            _isCardio = false;
+                            _distanceUnit = 'km';
+                            distanceController.clear();
+                          });
+                        }
                       },
-                      icon: const Icon(Icons.close),
-                      tooltip: 'Close',
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: weightController,
+                            keyboardType:
+                                const TextInputType.numberWithOptions(decimal: true),
+                            textInputAction: TextInputAction.next,
+                            decoration: deco(label: 'Weight', icon: Icons.scale, suffix: 'kg'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            controller: repsController,
+                            keyboardType: TextInputType.number,
+                            textInputAction: TextInputAction.next,
+                            decoration: deco(label: 'Reps', icon: Icons.repeat),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: setsController,
+                            keyboardType: TextInputType.number,
+                            textInputAction: TextInputAction.next,
+                            decoration: deco(label: 'Sets', icon: Icons.layers),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            controller: durationController,
+                            keyboardType: TextInputType.number,
+                            textInputAction: TextInputAction.next,
+                            decoration: deco(label: 'Duration', icon: Icons.timer, suffix: 'min'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_isCardio) ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: distanceController,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(decimal: true),
+                              textInputAction: TextInputAction.done,
+                              decoration:
+                                  deco(label: 'Distance', icon: Icons.route, suffix: null),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          SizedBox(
+                            width: 96,
+                            child: DropdownButtonFormField<String>(
+                              value: _distanceUnit,
+                              decoration: InputDecoration(
+                                filled: true,
+                                fillColor: theme.colorScheme.surfaceContainerHighest,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                  borderSide: BorderSide.none,
+                                ),
+                              ),
+                              items: const [
+                                DropdownMenuItem(value: 'km', child: Text('km')),
+                                DropdownMenuItem(value: 'm', child: Text('m')),
+                              ],
+                              onChanged: (v) {
+                                if (v == null) return;
+                                setSheetState(() {
+                                  _distanceUnit = v;
+                                });
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                    ] else
+                      const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () {
+                              Navigator.of(sheetContext).pop();
+                              clear();
+                            },
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: save,
+                            child: const Text('Save'),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _pickExerciseFromLibrary,
-                    icon: const Icon(Icons.menu_book_outlined, size: 18),
-                    label: const Text('Pick from library'),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: exerciseNameController,
-                  textInputAction: TextInputAction.next,
-                  decoration: deco(label: 'Exercise name', icon: Icons.fitness_center),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: weightController,
-                        keyboardType:
-                            const TextInputType.numberWithOptions(decimal: true),
-                        textInputAction: TextInputAction.next,
-                        decoration: deco(label: 'Weight', icon: Icons.scale, suffix: 'kg'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextField(
-                        controller: repsController,
-                        keyboardType: TextInputType.number,
-                        textInputAction: TextInputAction.next,
-                        decoration: deco(label: 'Reps', icon: Icons.repeat),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: setsController,
-                        keyboardType: TextInputType.number,
-                        textInputAction: TextInputAction.next,
-                        decoration: deco(label: 'Sets', icon: Icons.layers),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextField(
-                        controller: durationController,
-                        keyboardType: TextInputType.number,
-                        textInputAction: TextInputAction.next,
-                        decoration: deco(label: 'Duration', icon: Icons.timer, suffix: 'min'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: distanceController,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  textInputAction: TextInputAction.done,
-                  decoration: deco(label: 'Distance', icon: Icons.route, suffix: 'km'),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          Navigator.of(sheetContext).pop();
-                          clear();
-                        },
-                        child: const Text('Cancel'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: save,
-                        child: const Text('Save'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
@@ -418,6 +494,12 @@ class _WorkoutPageState extends State<WorkoutPage> {
       builder: (context, value, child) {
         final theme = Theme.of(context);
         final workout = value.getRelevantWorkout(widget.workoutName);
+        final isDark = theme.brightness == Brightness.dark;
+        final chipBg = isDark
+            ? theme.colorScheme.surfaceContainerHighest
+            : theme.colorScheme.surfaceContainerHighest;
+        final chipText = theme.colorScheme.onSurface.withValues(alpha: 0.7);
+        final bodyMuted = theme.colorScheme.onSurface.withValues(alpha: 0.65);
 
         return Scaffold(
           appBar: AppBar(
@@ -432,6 +514,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
           ),
           floatingActionButton: FloatingActionButton(
             onPressed: createNewExercise,
+            backgroundColor: theme.colorScheme.primary,
+            foregroundColor: theme.colorScheme.onPrimary,
             child: const Icon(Icons.add),
           ),
           body: PulseScaffold(
@@ -452,13 +536,13 @@ class _WorkoutPageState extends State<WorkoutPage> {
                       padding:
                           const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1C1C1E),
+                        color: chipBg,
                         borderRadius: BorderRadius.circular(20),
                       ),
-                      child: const Text(
+                      child: Text(
                         'Approx. 30 min',
                         style: TextStyle(
-                          color: Color(0xFF9E9E9E),
+                          color: chipText,
                           fontSize: 12,
                         ),
                       ),
@@ -468,13 +552,13 @@ class _WorkoutPageState extends State<WorkoutPage> {
                       padding:
                           const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1C1C1E),
+                        color: chipBg,
                         borderRadius: BorderRadius.circular(20),
                       ),
-                      child: const Text(
+                      child: Text(
                         'Intermediate',
                         style: TextStyle(
-                          color: Color(0xFF9E9E9E),
+                          color: chipText,
                           fontSize: 12,
                         ),
                       ),
@@ -482,10 +566,10 @@ class _WorkoutPageState extends State<WorkoutPage> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'A focused session to build strength and consistency. Adjust weights and reps to your level.',
                   style: TextStyle(
-                    color: Color(0xFF9E9E9E),
+                    color: bodyMuted,
                     fontSize: 14,
                   ),
                 ),

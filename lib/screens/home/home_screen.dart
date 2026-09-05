@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -20,6 +21,495 @@ class HomeScreen extends StatefulWidget {
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _ActivityProgressCard extends StatefulWidget {
+  final WorkoutData workoutData;
+
+  const _ActivityProgressCard({
+    super.key,
+    required this.workoutData,
+  });
+
+  @override
+  State<_ActivityProgressCard> createState() => _ActivityProgressCardState();
+}
+
+class _ActivityProgressCardState extends State<_ActivityProgressCard> {
+  final List<int> _showingTooltipOnSpots = [21];
+  final List<int> _showingWorkoutTooltipOnSpots = [6];
+
+  List<FlSpot> get _allSpots => const [
+        FlSpot(0, 20),
+        FlSpot(1, 25),
+        FlSpot(2, 40),
+        FlSpot(3, 50),
+        FlSpot(4, 35),
+        FlSpot(5, 40),
+        FlSpot(6, 30),
+        FlSpot(7, 20),
+        FlSpot(8, 25),
+        FlSpot(9, 40),
+        FlSpot(10, 50),
+        FlSpot(11, 35),
+        FlSpot(12, 50),
+        FlSpot(13, 60),
+        FlSpot(14, 40),
+        FlSpot(15, 50),
+        FlSpot(16, 20),
+        FlSpot(17, 25),
+        FlSpot(18, 40),
+        FlSpot(19, 50),
+        FlSpot(20, 35),
+        FlSpot(21, 80),
+        FlSpot(22, 30),
+        FlSpot(23, 20),
+        FlSpot(24, 25),
+        FlSpot(25, 40),
+        FlSpot(26, 50),
+        FlSpot(27, 35),
+        FlSpot(28, 50),
+        FlSpot(29, 60),
+        FlSpot(30, 40),
+      ];
+
+  int _selectedBpm() {
+    if (_showingTooltipOnSpots.isEmpty) return 0;
+    final idx = _showingTooltipOnSpots.first;
+    if (idx < 0 || idx >= _allSpots.length) return 0;
+    return _allSpots[idx].y.round();
+  }
+
+  bool _isSameDay(DateTime a, DateTime b) {
+    return a.year == b.year && a.month == b.month && a.day == b.day;
+  }
+
+  List<FlSpot> _workoutDurationSpots() {
+    final now = DateTime.now();
+    final start = DateTime(now.year, now.month, now.day).subtract(
+      const Duration(days: 6),
+    );
+
+    final secondsByDay = <DateTime, int>{
+      for (int i = 0; i < 7; i++)
+        DateTime(start.year, start.month, start.day).add(Duration(days: i)): 0,
+    };
+
+    for (final session in widget.workoutData.sessionHistory) {
+      final dateString = session['date'] as String?;
+      if (dateString == null) continue;
+      final dt = DateTime.tryParse(dateString);
+      if (dt == null) continue;
+
+      for (final day in secondsByDay.keys) {
+        if (!_isSameDay(dt, day)) continue;
+        secondsByDay[day] =
+            (secondsByDay[day] ?? 0) + ((session['durationSeconds'] as num?)?.toInt() ?? 0);
+        break;
+      }
+    }
+
+    final days = secondsByDay.keys.toList()..sort();
+    return List<FlSpot>.generate(days.length, (i) {
+      final seconds = secondsByDay[days[i]] ?? 0;
+      final minutes = seconds / 60.0;
+      return FlSpot(i.toDouble(), minutes);
+    });
+  }
+
+  int _selectedWorkoutMinutes(List<FlSpot> spots) {
+    if (_showingWorkoutTooltipOnSpots.isEmpty) return 0;
+    final idx = _showingWorkoutTooltipOnSpots.first;
+    if (idx < 0 || idx >= spots.length) return 0;
+    return spots[idx].y.round();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context).size;
+    final theme = Theme.of(context);
+    final accent = theme.colorScheme.primary;
+    final onSurface = theme.colorScheme.onSurface;
+
+    final lineBarsData = [
+      LineChartBarData(
+        showingIndicators: _showingTooltipOnSpots,
+        spots: _allSpots,
+        isCurved: false,
+        barWidth: 3,
+        belowBarData: BarAreaData(
+          show: true,
+          gradient: LinearGradient(
+            colors: [
+              accent.withAlpha(85),
+              accent.withAlpha(15),
+            ],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+        ),
+        dotData: const FlDotData(show: false),
+        gradient: LinearGradient(
+          colors: [
+            accent.withAlpha(230),
+            accent,
+          ],
+        ),
+      ),
+    ];
+
+    final tooltipsOnBar = lineBarsData[0];
+    final bpm = _selectedBpm();
+
+    final workoutSpots = _workoutDurationSpots();
+    final workoutMinutes = _selectedWorkoutMinutes(workoutSpots);
+    final double maxWorkoutY = workoutSpots.isEmpty
+        ? 60
+        : (workoutSpots.map((e) => e.y).reduce((a, b) => a > b ? a : b) + 10)
+            .clamp(30, 240);
+
+    return Column(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(25),
+          child: Container(
+            height: media.width * 0.42,
+            width: double.maxFinite,
+            decoration: BoxDecoration(
+              color: theme.cardColor,
+              borderRadius: BorderRadius.circular(25),
+              border: Border.all(
+                color: theme.dividerColor.withValues(alpha: 0.65),
+              ),
+            ),
+            child: Stack(
+              alignment: Alignment.topLeft,
+              children: [
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 20, horizontal: 20),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Activity Progress',
+                        style: TextStyle(
+                          color: onSurface,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Heart Rate',
+                        style: TextStyle(
+                          color: onSurface.withValues(alpha: 0.75),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      ShaderMask(
+                        blendMode: BlendMode.srcIn,
+                        shaderCallback: (bounds) {
+                          return LinearGradient(
+                            colors: [
+                              accent.withAlpha(230),
+                              accent,
+                            ],
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                          ).createShader(
+                            Rect.fromLTRB(0, 0, bounds.width, bounds.height),
+                          );
+                        },
+                        child: Text(
+                          bpm == 0 ? '-- BPM' : '$bpm BPM',
+                          style: TextStyle(
+                            color: Colors.white.withAlpha(180),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 18,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: LineChart(
+                    LineChartData(
+                      showingTooltipIndicators:
+                          _showingTooltipOnSpots.map((index) {
+                        return ShowingTooltipIndicators([
+                          LineBarSpot(
+                            tooltipsOnBar,
+                            lineBarsData.indexOf(tooltipsOnBar),
+                            tooltipsOnBar.spots[index],
+                          ),
+                        ]);
+                      }).toList(),
+                      lineTouchData: LineTouchData(
+                        enabled: true,
+                        handleBuiltInTouches: false,
+                        touchCallback:
+                            (FlTouchEvent event, LineTouchResponse? response) {
+                          if (response == null || response.lineBarSpots == null) {
+                            return;
+                          }
+                          if (event is FlTapUpEvent) {
+                            final spotIndex =
+                                response.lineBarSpots!.first.spotIndex;
+                            setState(() {
+                              _showingTooltipOnSpots
+                                ..clear()
+                                ..add(spotIndex);
+                            });
+                          }
+                        },
+                        mouseCursorResolver:
+                            (FlTouchEvent event, LineTouchResponse? response) {
+                          if (response == null || response.lineBarSpots == null) {
+                            return SystemMouseCursors.basic;
+                          }
+                          return SystemMouseCursors.click;
+                        },
+                        getTouchedSpotIndicator: (LineChartBarData barData,
+                            List<int> spotIndexes) {
+                          return spotIndexes.map((index) {
+                            return TouchedSpotIndicatorData(
+                              FlLine(
+                                color: Colors.transparent,
+                              ),
+                              FlDotData(
+                                show: true,
+                                getDotPainter:
+                                    (spot, percent, barData, index) =>
+                                        FlDotCirclePainter(
+                                  radius: 3,
+                                  color: Colors.white,
+                                  strokeWidth: 3,
+                                  strokeColor: accent,
+                                ),
+                              ),
+                            );
+                          }).toList();
+                        },
+                        touchTooltipData: LineTouchTooltipData(
+                          getTooltipColor: (touchedSpot) => accent,
+                          getTooltipItems: (List<LineBarSpot> lineBarsSpot) {
+                            return lineBarsSpot.map((lineBarSpot) {
+                              return LineTooltipItem(
+                                '${lineBarSpot.x.toInt()} mins ago',
+                                const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              );
+                            }).toList();
+                          },
+                        ),
+                      ),
+                      lineBarsData: lineBarsData,
+                      minY: 0,
+                      maxY: 130,
+                      titlesData: const FlTitlesData(show: false),
+                      gridData: const FlGridData(show: false),
+                      borderData: FlBorderData(
+                        show: true,
+                        border: Border.all(color: Colors.transparent),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(25),
+          child: Container(
+            height: media.width * 0.38,
+            width: double.maxFinite,
+            decoration: BoxDecoration(
+              color: theme.cardColor,
+              borderRadius: BorderRadius.circular(25),
+              border: Border.all(
+                color: theme.dividerColor.withValues(alpha: 0.65),
+              ),
+            ),
+            child: Stack(
+              alignment: Alignment.topLeft,
+              children: [
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Workout Progress',
+                        style: TextStyle(
+                          color: onSurface,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Duration',
+                        style: TextStyle(
+                          color: onSurface.withValues(alpha: 0.75),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      ShaderMask(
+                        blendMode: BlendMode.srcIn,
+                        shaderCallback: (bounds) {
+                          return LinearGradient(
+                            colors: [
+                              accent.withAlpha(230),
+                              accent,
+                            ],
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                          ).createShader(
+                            Rect.fromLTRB(0, 0, bounds.width, bounds.height),
+                          );
+                        },
+                        child: Text(
+                          '$workoutMinutes min',
+                          style: TextStyle(
+                            color: Colors.white.withAlpha(180),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 18,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: LineChart(
+                    LineChartData(
+                      showingTooltipIndicators:
+                          _showingWorkoutTooltipOnSpots.map((index) {
+                        return ShowingTooltipIndicators([
+                          LineBarSpot(
+                            tooltipsOnBar,
+                            0,
+                            workoutSpots[index],
+                          ),
+                        ]);
+                      }).toList(),
+                      lineTouchData: LineTouchData(
+                        enabled: true,
+                        handleBuiltInTouches: false,
+                        touchCallback:
+                            (FlTouchEvent event, LineTouchResponse? response) {
+                          if (response == null || response.lineBarSpots == null) {
+                            return;
+                          }
+                          if (event is FlTapUpEvent) {
+                            final spotIndex =
+                                response.lineBarSpots!.first.spotIndex;
+                            setState(() {
+                              _showingWorkoutTooltipOnSpots
+                                ..clear()
+                                ..add(spotIndex);
+                            });
+                          }
+                        },
+                        getTouchedSpotIndicator: (LineChartBarData barData,
+                            List<int> spotIndexes) {
+                          return spotIndexes.map((index) {
+                            return TouchedSpotIndicatorData(
+                              FlLine(
+                                color: Colors.transparent,
+                              ),
+                              FlDotData(
+                                show: true,
+                                getDotPainter:
+                                    (spot, percent, barData, index) =>
+                                        FlDotCirclePainter(
+                                  radius: 3,
+                                  color: Colors.white,
+                                  strokeWidth: 3,
+                                  strokeColor: accent,
+                                ),
+                              ),
+                            );
+                          }).toList();
+                        },
+                        touchTooltipData: LineTouchTooltipData(
+                          getTooltipColor: (touchedSpot) => accent,
+                          getTooltipItems: (List<LineBarSpot> lineBarsSpot) {
+                            return lineBarsSpot.map((lineBarSpot) {
+                              return LineTooltipItem(
+                                '${lineBarSpot.y.toInt()} min',
+                                const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              );
+                            }).toList();
+                          },
+                        ),
+                      ),
+                      lineBarsData: [
+                        LineChartBarData(
+                          showingIndicators: _showingWorkoutTooltipOnSpots,
+                          spots: workoutSpots,
+                          isCurved: false,
+                          barWidth: 3,
+                          belowBarData: BarAreaData(
+                            show: true,
+                            gradient: LinearGradient(
+                              colors: [
+                                accent.withAlpha(65),
+                                accent.withAlpha(10),
+                              ],
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                            ),
+                          ),
+                          dotData: const FlDotData(show: false),
+                          gradient: LinearGradient(
+                            colors: [
+                              accent.withAlpha(230),
+                              accent,
+                            ],
+                          ),
+                        ),
+                      ],
+                      minY: 0,
+                      maxY: maxWorkoutY,
+                      titlesData: const FlTitlesData(show: false),
+                      gridData: const FlGridData(show: false),
+                      borderData: FlBorderData(
+                        show: true,
+                        border: Border.all(color: Colors.transparent),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _HeroScheduledList extends StatelessWidget {
@@ -449,8 +939,26 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(height: 20),
+            Text(
+              'Daily Activity',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 12),
             _ActivityPulse(workoutData: workoutData),
             const SizedBox(height: 20),
+            Text(
+              'Schedule',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 12),
             FutureBuilder<List<WorkoutPlan>>(
               future: _plansFuture,
               builder: (context, plansSnap) {
@@ -484,11 +992,6 @@ class _HomeScreenState extends State<HomeScreen> {
                         setState(() {
                           _selectedDate = DateTime(date.year, date.month, date.day);
                         });
-                        final items = byWeekday[date.weekday] ?? const [];
-                        _showWeekdayPlansSheet(
-                          date: date,
-                          items: items,
-                        );
                       },
                     );
                   },
@@ -496,6 +999,15 @@ class _HomeScreenState extends State<HomeScreen> {
               },
             ),
             const SizedBox(height: 20),
+            Text(
+              "Today's Routine",
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 12),
             KeyedSubtree(
               key: ValueKey<String>(
                 '${_selectedDate.year}-${_selectedDate.month}-${_selectedDate.day}',
@@ -561,6 +1073,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 },
               ),
             ),
+            const SizedBox(height: 20),
+            Text(
+              'Progress',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 12),
+            _ActivityProgressCard(workoutData: workoutData),
           ],
         ),
       ),

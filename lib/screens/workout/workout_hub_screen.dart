@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:gym_app/data/exercise_model.dart';
 import 'package:gym_app/data/exercise_repository.dart';
 import 'package:gym_app/data/plan_schedule.dart';
@@ -9,7 +10,6 @@ import 'package:gym_app/data/plan_schedule_repository.dart';
 import 'package:gym_app/data/workout_data.dart';
 import 'package:gym_app/data/workout_plan.dart';
 import 'package:gym_app/data/workout_plan_repository.dart';
-import 'package:gym_app/screens/workout/plan_detail_screen.dart';
 import 'package:gym_app/screens/workout/plan_schedule_sheet.dart';
 import 'package:gym_app/pages/workout_page.dart';
 import 'package:gym_app/pages/exercise_detail_page.dart';
@@ -28,8 +28,6 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
   Future<List<Exercise>>? _exercisesFuture;
   final WorkoutPlanRepository _planRepository = WorkoutPlanRepository();
   final PlanScheduleRepository _scheduleRepository = PlanScheduleRepository();
-  Future<List<WorkoutPlan>>? _plansFuture;
-  Future<Map<String, PlanSchedule>>? _schedulesFuture;
   bool _showLibrary = true;
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
@@ -40,17 +38,47 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
   Timer? _searchDebounce;
   final ScrollController _scrollController = ScrollController();
   bool _showScrollToTop = false;
+  double _scrollProgress = 0.0;
+  bool _pendingScrollUiUpdate = false;
+  bool _nextShowScrollToTop = false;
+  double _nextScrollProgress = 0.0;
+
+  void _scheduleScrollUiUpdate() {
+    if (_pendingScrollUiUpdate) return;
+    _pendingScrollUiUpdate = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _pendingScrollUiUpdate = false;
+
+      if (_showScrollToTop == _nextShowScrollToTop &&
+          _scrollProgress == _nextScrollProgress) {
+        return;
+      }
+
+      setState(() {
+        _showScrollToTop = _nextShowScrollToTop;
+        _scrollProgress = _nextScrollProgress;
+      });
+    });
+  }
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(() {
-      final shouldShow = _scrollController.offset > 500;
-      if (shouldShow != _showScrollToTop) {
-        setState(() {
-          _showScrollToTop = shouldShow;
-        });
+      if (!_scrollController.hasClients) return;
+
+      if (!_showLibrary) {
+        return;
       }
+
+      _nextShowScrollToTop = _scrollController.offset > 500;
+
+      final max = _scrollController.position.maxScrollExtent;
+      final progress = max <= 0 ? 0.0 : (_scrollController.offset / max);
+
+      _nextScrollProgress = progress.clamp(0.0, 1.0);
+      _scheduleScrollUiUpdate();
 
     });
   }
@@ -110,11 +138,26 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
     required int estMinutes,
     required List<Exercise> allExercises,
   }) {
+    final plannedExerciseCount = plan.exercises
+        .map((e) => e.exerciseId.trim())
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .length;
+
+    final workoutData = context.watch<WorkoutData>();
+    final liveExerciseCount = workoutData
+            .getWorkoutList()
+            .any((w) => w.name == plan.name)
+        ? workoutData.numberOfExercisesInWorkout(plan.name)
+        : null;
+
+    final exerciseCount = liveExerciseCount ?? plannedExerciseCount;
+    final effectiveEstMinutes = exerciseCount * 5;
     final todayActive = _isScheduledForToday(schedule);
     final timeChip = _formatTimeChip(schedule);
     final subtitle = scheduleText == null
-        ? '${plan.exerciseCount} exercises • Est. $estMinutes mins'
-        : '${plan.exerciseCount} exercises • $scheduleText';
+        ? '$exerciseCount exercises • Est. $effectiveEstMinutes mins'
+        : '$exerciseCount exercises • $scheduleText';
 
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -182,6 +225,72 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                   ),
                   color: theme.cardColor,
                   onSelected: (value) async {
+                    if (value == 'rename') {
+                      final controller = TextEditingController(text: plan.name);
+                      final newName = await showDialog<String>(
+                        context: context,
+                        builder: (dialogContext) {
+                          return AlertDialog(
+                            title: const Text('Rename routine'),
+                            content: TextField(
+                              controller: controller,
+                              autofocus: true,
+                              textInputAction: TextInputAction.done,
+                              decoration: const InputDecoration(
+                                labelText: 'Routine name',
+                              ),
+                              onSubmitted: (_) {
+                                final next = controller.text.trim();
+                                if (next.isEmpty) return;
+                                Navigator.of(dialogContext).pop(next);
+                              },
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.of(dialogContext).pop(null),
+                                child: const Text('Cancel'),
+                              ),
+                              TextButton(
+                                onPressed: () {
+                                  final next = controller.text.trim();
+                                  if (next.isEmpty) return;
+                                  Navigator.of(dialogContext).pop(next);
+                                },
+                                child: const Text('Save'),
+                              ),
+                            ],
+                          );
+                        },
+                      );
+
+                      final trimmed = newName?.trim() ?? '';
+                      if (trimmed.isEmpty || trimmed == plan.name) {
+                        return;
+                      }
+
+                      final renamedPlan = WorkoutPlan(
+                        id: plan.id,
+                        name: trimmed,
+                        exercises: plan.exercises,
+                      );
+
+                      await _planRepository.upsertPlan(renamedPlan);
+
+                      final existingSchedule =
+                          await _scheduleRepository.getSchedule(plan.id);
+                      if (existingSchedule != null) {
+                        await _scheduleRepository.saveSchedule(
+                          existingSchedule,
+                          planName: trimmed,
+                        );
+                      }
+                      if (!mounted) return;
+                      setState(() {
+                      });
+                      return;
+                    }
+
                     if (value == 'edit') {
                       await Navigator.of(context).push(
                         MaterialPageRoute(
@@ -192,9 +301,6 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                               await _planRepository.upsertPlan(updatedPlan);
                               if (!mounted) return;
                               setState(() {
-                                _plansFuture = _planRepository.loadPlans();
-                                _schedulesFuture = _scheduleRepository
-                                    .getAllSchedulesByPlanId();
                               });
                             },
                           ),
@@ -234,13 +340,14 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                       await _scheduleRepository.deleteSchedule(plan.id);
                       if (!mounted) return;
                       setState(() {
-                        _plansFuture = _planRepository.loadPlans();
-                        _schedulesFuture =
-                            _scheduleRepository.getAllSchedulesByPlanId();
                       });
                     }
                   },
                   itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      value: 'rename',
+                      child: Text('Rename'),
+                    ),
                     PopupMenuItem(
                       value: 'edit',
                       child: Text('Edit'),
@@ -266,7 +373,7 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                 _routineChip(
                   icon: Icons.fitness_center,
                   iconColor: const Color(0xFF93C5FD),
-                  label: '${plan.exerciseCount} Exercises',
+                  label: '$exerciseCount Exercises',
                 ),
               ],
             ),
@@ -333,8 +440,6 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                     await _showScheduleSheet(plan);
                     if (!mounted) return;
                     setState(() {
-                      _schedulesFuture =
-                          _scheduleRepository.getAllSchedulesByPlanId();
                     });
                   },
                   borderRadius: BorderRadius.circular(16),
@@ -364,27 +469,12 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                     height: 56,
                     child: ElevatedButton(
                       onPressed: () async {
-                        if (todayActive) {
-                          _startPlan(plan, allExercises);
-                          return;
-                        }
-
-                        await Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => PlanDetailScreen(plan: plan),
-                          ),
-                        );
-                        if (!mounted) return;
-                        setState(() {
-                          _schedulesFuture =
-                              _scheduleRepository.getAllSchedulesByPlanId();
-                        });
+                        HapticFeedback.mediumImpact();
+                        _startPlan(plan, allExercises);
                       },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor:
-                            todayActive ? theme.colorScheme.primary : null,
-                        foregroundColor:
-                            todayActive ? theme.colorScheme.onPrimary : null,
+                        backgroundColor: theme.colorScheme.primary,
+                        foregroundColor: theme.colorScheme.onPrimary,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -559,6 +649,7 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
         return Scaffold(
           backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           floatingActionButton: _showScrollToTop
+                  && _showLibrary
               ? FloatingActionButton.small(
                   backgroundColor:
                       Theme.of(context).brightness == Brightness.dark
@@ -575,83 +666,106 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                   child: const Icon(Icons.arrow_upward),
                 )
               : null,
-          body: CustomScrollView(
-            controller: _scrollController,
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.all(16.0),
-                sliver: SliverList(
-                  delegate: SliverChildListDelegate(
-                    [
-                      _buildCommandBar(allExercises),
-                      const SizedBox(height: 16),
-                      if (_showLibrary) ...[
-                        Text(
-                          'Browse by category',
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurface,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        _WorkoutCategoryGrid(
-                          activeCategories: _activeCategories,
-                          onCategorySelected: _onCategorySelected,
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Exercises (${filtered.length}/${allExercises.length})',
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurface,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                      ] else
-                        _buildMyPlans(allExercises),
-                    ],
+          body: Stack(
+            children: [
+              ScrollConfiguration(
+                behavior: const _NoStretchScrollBehavior(),
+                child: CustomScrollView(
+                  controller: _scrollController,
+                  slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.all(16.0),
+                    sliver: SliverList(
+                      delegate: SliverChildListDelegate(
+                        [
+                          _buildCommandBar(allExercises),
+                          const SizedBox(height: 16),
+                          if (_showLibrary) ...[
+                            Text(
+                              'Browse by category',
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurface,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            _WorkoutCategoryGrid(
+                              activeCategories: _activeCategories,
+                              onCategorySelected: _onCategorySelected,
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Exercises (${filtered.length}/${allExercises.length})',
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurface,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                          ] else
+                            _buildMyPlans(allExercises),
+                        ],
+                      ),
+                    ),
                   ),
+                  if (_showLibrary)
+                    if (filtered.isEmpty)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 32.0),
+                          child: Center(
+                            child: Text(
+                              'No exercises match your filters yet.',
+                              style: TextStyle(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurface
+                                    .withValues(alpha: 0.65),
+                              ),
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                        sliver: SliverList(
+                          delegate: SliverChildBuilderDelegate(
+                            (context, i) {
+                              if (i.isOdd) {
+                                return const SizedBox(height: 4);
+                              }
+                              final index = i ~/ 2;
+                              final ex = filtered[index];
+                              return _ExerciseListTile(exercise: ex, index: index);
+                            },
+                            childCount:
+                                filtered.isEmpty ? 0 : (filtered.length * 2 - 1),
+                          ),
+                        ),
+                      ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                  ],
                 ),
               ),
-              if (_showLibrary)
-                if (filtered.isEmpty)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 32.0),
-                      child: Center(
-                        child: Text(
-                          'No exercises match your filters yet.',
-                          style: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.65),
-                          ),
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    sliver: SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, i) {
-                          if (i.isOdd) {
-                            return const SizedBox(height: 4);
-                          }
-                          final index = i ~/ 2;
-                          final ex = filtered[index];
-                          return _ExerciseListTile(exercise: ex, index: index);
-                        },
-                        childCount:
-                            filtered.isEmpty ? 0 : (filtered.length * 2 - 1),
+              if (_showLibrary && filtered.isNotEmpty)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: IgnorePointer(
+                    child: LinearProgressIndicator(
+                      value: _scrollProgress,
+                      minHeight: 3,
+                      backgroundColor: Colors.transparent,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        Theme.of(context).colorScheme.primary.withValues(alpha: 0.6),
                       ),
                     ),
                   ),
-              const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                ),
             ],
           ),
         );
@@ -660,11 +774,8 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
   }
 
   Widget _buildMyPlans(List<Exercise> allExercises) {
-    _plansFuture ??= _planRepository.loadPlans();
-    _schedulesFuture ??= _scheduleRepository.getAllSchedulesByPlanId();
-
     return FutureBuilder<List<WorkoutPlan>>(
-      future: _plansFuture,
+      future: _planRepository.loadPlans(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
@@ -795,7 +906,6 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                       onSave: (plan) async {
                         await _planRepository.addPlan(plan);
                         setState(() {
-                          _plansFuture = _planRepository.loadPlans();
                         });
                       },
                     ),
@@ -868,7 +978,7 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
               )
             else
               FutureBuilder<Map<String, PlanSchedule>>(
-                future: _schedulesFuture,
+                future: _scheduleRepository.getAllSchedulesByPlanId(),
                 builder: (context, schedulesSnap) {
                   final schedules = schedulesSnap.data ?? const <String, PlanSchedule>{};
 
@@ -878,7 +988,12 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                     itemCount: plans.length,
                     itemBuilder: (context, index) {
                       final plan = plans[index];
-                      final estMinutes = plan.exerciseCount * 5;
+                      final uniqueExerciseCount = plan.exercises
+                          .map((e) => e.exerciseId.trim())
+                          .where((id) => id.isNotEmpty)
+                          .toSet()
+                          .length;
+                      final estMinutes = uniqueExerciseCount * 5;
                       final schedule = schedules[plan.id];
                       final scheduleText = schedule == null
                           ? null
@@ -1130,10 +1245,10 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                       borderRadius: BorderRadius.circular(16),
                     ),
                     alignment: Alignment.center,
-                    child: const Text(
+                    child: Text(
                       'My plans',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: isDark ? Colors.white : onSurface,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
@@ -1624,6 +1739,19 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
       activeFilters: activeFilters,
       allLocalExercises: all,
     );
+  }
+}
+
+class _NoStretchScrollBehavior extends MaterialScrollBehavior {
+  const _NoStretchScrollBehavior();
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    return child;
   }
 }
 

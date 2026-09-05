@@ -168,7 +168,7 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
                                   '${exercise.displayTargetMuscle}',
                                 ),
                                 onTap: () {
-                                  _showExerciseDetail(exercise);
+                                  Navigator.of(context).pop(exercise);
                                 },
                               ),
                             );

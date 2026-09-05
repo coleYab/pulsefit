@@ -315,9 +315,16 @@ class _HomePageState extends State<HomePage> {
                 itemCount: plans.length,
                 itemBuilder: (context, index) {
                   final plan = plans[index];
-                  final estMinutes = plan.exerciseCount * 5;
+                  final workoutData = context.watch<WorkoutData>();
+                  final liveExerciseCount = workoutData
+                          .getWorkoutList()
+                          .any((w) => w.name == plan.name)
+                      ? workoutData.numberOfExercisesInWorkout(plan.name)
+                      : null;
+                  final exerciseCount = liveExerciseCount ?? plan.exerciseCount;
+                  final estMinutes = exerciseCount * 5;
                   return Card(
-                    color: const Color(0xFF1C1C1E),
+                    color: Theme.of(context).cardColor,
                     margin: const EdgeInsets.only(bottom: 8),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
@@ -325,15 +332,18 @@ class _HomePageState extends State<HomePage> {
                     child: ListTile(
                       title: Text(
                         plan.name,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       subtitle: Text(
-                        '${plan.exerciseCount} exercises • Est. $estMinutes mins',
-                        style: const TextStyle(
-                          color: Color(0xFF9E9E9E),
+                        '$exerciseCount exercises • Est. $estMinutes mins',
+                        style: TextStyle(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurface
+                              .withValues(alpha: 0.65),
                           fontSize: 12,
                         ),
                       ),

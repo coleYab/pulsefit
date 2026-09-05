@@ -31,11 +31,91 @@ class _ProfilePageState extends State<ProfilePage> {
   String? _error;
 
   bool _popupNotifications = true;
+  bool _healthAppSyncEnabled = true;
 
   @override
   void initState() {
     super.initState();
     _loadProfile();
+  }
+
+  Future<bool> _confirmDisableHealthSync() async {
+    bool acknowledged = false;
+
+    final platform = Theme.of(context).platform;
+    final platformName = platform == TargetPlatform.iOS ? 'Apple Health' : 'Samsung Health / Health Connect';
+
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Disable Health App Sync?'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'When Health App Sync is enabled, the app can read activity data (like steps and active calories) from $platformName to power your daily activity cards and progress summaries.',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.80),
+                        height: 1.35,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'If you disable this feature:',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '• Steps and calorie data may no longer update automatically.\n'
+                      '• Some charts and summaries may show limited or demo values.\n'
+                      '• You can re-enable it anytime from Profile.',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.75),
+                        height: 1.35,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    CheckboxListTile(
+                      value: acknowledged,
+                      onChanged: (v) {
+                        setDialogState(() {
+                          acknowledged = v ?? false;
+                        });
+                      },
+                      controlAffinity: ListTileControlAffinity.leading,
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('I understand the impact of disabling Health App Sync.'),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: acknowledged ? () => Navigator.of(context).pop(true) : null,
+                  child: const Text('Disable'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    return result ?? false;
   }
 
   Future<void> _openPersonalData() async {
@@ -230,6 +310,7 @@ class _ProfilePageState extends State<ProfilePage> {
         _gender = (data['gender'] ?? 'male') as String;
         _goal = (data['goal'] ?? 'maintain') as String;
         _experience = (data['experienceLevel'] ?? 'beginner') as String;
+        _healthAppSyncEnabled = (data['healthSyncEnabled'] as bool?) ?? true;
       }
       if (!mounted) return;
       setState(() {
@@ -262,6 +343,7 @@ class _ProfilePageState extends State<ProfilePage> {
         'gender': _gender,
         'goal': _goal,
         'experienceLevel': _experience,
+        'healthSyncEnabled': _healthAppSyncEnabled,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
     } catch (e) {
@@ -316,6 +398,7 @@ class _ProfilePageState extends State<ProfilePage> {
       required String unit,
       required IconData icon,
     }) {
+      final isPlaceholder = value.trim().startsWith('--');
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
         decoration: BoxDecoration(
@@ -366,8 +449,8 @@ class _ProfilePageState extends State<ProfilePage> {
               value,
               style: TextStyle(
                 color: theme.colorScheme.onSurface,
-                fontSize: 28,
-                fontWeight: FontWeight.w800,
+                fontSize: 22,
+                fontWeight: isPlaceholder ? FontWeight.w500 : FontWeight.w800,
                 letterSpacing: isLight ? -0.6 : null,
               ),
             ),
@@ -392,7 +475,7 @@ class _ProfilePageState extends State<ProfilePage> {
               style: TextStyle(
                 color:
                     isLight ? const Color(0xFF0F172A) : Colors.white,
-                fontSize: isLight ? 28 : 20,
+                fontSize: 22,
                 fontWeight: FontWeight.w800,
                 letterSpacing: isLight ? -0.6 : null,
               ),
@@ -617,8 +700,20 @@ class _ProfilePageState extends State<ProfilePage> {
                         const SizedBox(height: 10),
                         _menuItem(
                           icon: Icons.local_activity_outlined,
-                          title: 'Activity History',
-                          onTap: () {},
+                          title: 'Health App Sync',
+                          hasToggle: true,
+                          toggleState: _healthAppSyncEnabled,
+                          onToggle: (v) async {
+                            if (!v) {
+                              final confirmed = await _confirmDisableHealthSync();
+                              if (!mounted) return;
+                              if (!confirmed) return;
+                            }
+                            setState(() {
+                              _healthAppSyncEnabled = v;
+                            });
+                            await _saveProfile();
+                          },
                         ),
                         const SizedBox(height: 10),
                         _menuItem(

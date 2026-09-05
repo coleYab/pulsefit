@@ -144,16 +144,85 @@ class ExerciseRepository {
       }
     }
 
+    const categoryKeys = {
+      'chest',
+      'back',
+      'legs',
+      'arms',
+      'abs_core',
+      'abs/core',
+      'abs',
+      'core',
+      'cardio',
+      'cardio_cat',
+    };
+
+    bool isCategoryFilter(String filter) {
+      final f = filter.trim().toLowerCase();
+      return categoryKeys.contains(f);
+    }
+
+    bool matchesCategory(Exercise exercise, String category) {
+      final f = category.trim().toLowerCase();
+      final bodyPart = exercise.bodyPart.toLowerCase();
+      final target = exercise.target.toLowerCase();
+
+      return switch (f) {
+        'chest' => const {
+              'pectorals',
+              'serratus anterior',
+            }.contains(target) ||
+            bodyPart == 'chest',
+        'back' => const {
+              'lats',
+              'traps',
+              'upper back',
+              'levator scapulae',
+              'spine',
+            }.contains(target) ||
+            bodyPart == 'back',
+        'legs' => const {
+              'quads',
+              'hamstrings',
+              'glutes',
+              'calves',
+              'adductors',
+              'abductors',
+            }.contains(target) ||
+            const {'upper legs', 'lower legs'}.contains(bodyPart),
+        'arms' => const {
+              'biceps',
+              'triceps',
+              'forearms',
+              'delts',
+            }.contains(target) ||
+            const {'upper arms', 'lower arms'}.contains(bodyPart),
+        'cardio' || 'cardio_cat' =>
+          target == 'cardiovascular system' || bodyPart == 'cardio',
+        'abs_core' || 'abs/core' || 'abs' || 'core' =>
+          target == 'abs' || bodyPart == 'waist',
+        _ => true,
+      };
+    }
+
     return allLocalExercises.where((exercise) {
       final name = exercise.name.toLowerCase();
       final equipment = exercise.equipment.toLowerCase();
-      final bodyPart = exercise.bodyPart.toLowerCase();
-      final target = exercise.target.toLowerCase();
 
       final matchesSearch = q.isEmpty || name.contains(q);
       if (!matchesSearch) return false;
 
       if (equipmentFilters.isEmpty && otherFilters.isEmpty) return true;
+
+      final selectedCategories = otherFilters.where(isCategoryFilter).toList();
+      final nonCategoryFilters = otherFilters.where((f) => !isCategoryFilter(f)).toList();
+
+      if (selectedCategories.isNotEmpty) {
+        final matchesAnyCategory = selectedCategories.any(
+          (c) => matchesCategory(exercise, c),
+        );
+        if (!matchesAnyCategory) return false;
+      }
 
       if (equipmentFilters.isNotEmpty) {
         final matchesAnyEquipment = equipmentFilters.any((f) {
@@ -169,7 +238,7 @@ class ExerciseRepository {
         if (!matchesAnyEquipment) return false;
       }
 
-      for (final f in otherFilters) {
+      for (final f in nonCategoryFilters) {
         final passes = switch (f) {
           // Location (custom logic)
           'home' => const {
@@ -184,44 +253,6 @@ class ExerciseRepository {
               'leverage machine',
               'smith machine',
             }.contains(equipment),
-
-          // Body Part / Category
-          // Prefer target-based mapping (from ExerciseDB targetList),
-          // with bodyPart fallback for safety.
-          'chest' => const {
-                'pectorals',
-                'serratus anterior',
-              }.contains(target) ||
-              bodyPart == 'chest',
-          'back' => const {
-                'lats',
-                'traps',
-                'upper back',
-                'levator scapulae',
-                'spine',
-              }.contains(target) ||
-              bodyPart == 'back',
-          'legs' => const {
-                'quads',
-                'hamstrings',
-                'glutes',
-                'calves',
-                'adductors',
-                'abductors',
-              }.contains(target) ||
-              const {'upper legs', 'lower legs'}.contains(bodyPart),
-          'arms' => const {
-                'biceps',
-                'triceps',
-                'forearms',
-                'delts',
-              }.contains(target) ||
-              const {'upper arms', 'lower arms'}.contains(bodyPart),
-          'cardio' => target == 'cardiovascular system' || bodyPart == 'cardio',
-
-          // Existing app chips
-          'abs_core' || 'abs/core' || 'abs' || 'core' =>
-            target == 'abs' || bodyPart == 'waist',
 
           // Unknown filter key: ignore
           _ => true,

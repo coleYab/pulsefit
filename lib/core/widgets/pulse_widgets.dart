@@ -18,7 +18,7 @@ class PulseScaffold extends StatelessWidget {
     );
 
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: useSafeArea ? SafeArea(child: content) : content,
     );
   }
@@ -36,14 +36,16 @@ class PulseHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final onSurfaceMuted = onSurface.withValues(alpha: 0.65);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 32),
         Text(
           title,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: onSurface,
             fontSize: 28,
             fontWeight: FontWeight.bold,
           ),
@@ -52,8 +54,8 @@ class PulseHeading extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             subtitle!,
-            style: const TextStyle(
-              color: Color(0xFF9E9E9E),
+            style: TextStyle(
+              color: onSurfaceMuted,
               fontSize: 14,
             ),
           ),
@@ -75,10 +77,15 @@ class PulsePrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return SizedBox(
       width: double.infinity,
       child: ElevatedButton(
         onPressed: onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: theme.colorScheme.primary,
+          foregroundColor: theme.colorScheme.onPrimary,
+        ),
         child: Text(label),
       ),
     );

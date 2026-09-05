@@ -2,8 +2,10 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:gym_app/data/exercise_model.dart';
+import 'package:gym_app/data/workout_data.dart';
 import 'package:gym_app/data/workout_plan.dart';
 import 'package:gym_app/data/workout_plan_repository.dart';
+import 'package:provider/provider.dart';
 
 class _ExerciseGifUrlCache {
   static final Map<String, String> _gifUrlByExerciseId = {};
@@ -150,18 +152,60 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                     separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemBuilder: (context, index) {
                       final plan = plans[index];
+                      final plannedCount = plan.exercises
+                          .map((e) => e.exerciseId.trim())
+                          .where((id) => id.isNotEmpty)
+                          .toSet()
+                          .length;
+
+                      WorkoutData? workoutData;
+                      try {
+                        workoutData = Provider.of<WorkoutData>(
+                          sheetContext,
+                          listen: true,
+                        );
+                      } catch (_) {
+                        workoutData = null;
+                      }
+                      final liveCount = workoutData == null
+                          ? null
+                          : workoutData
+                                  .getWorkoutList()
+                                  .any((w) => w.name == plan.name)
+                              ? workoutData.numberOfExercisesInWorkout(plan.name)
+                              : null;
+
+                      final exerciseCount = liveCount ?? plannedCount;
+
                       return ListTile(
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
                         tileColor: theme.colorScheme.surfaceContainerHighest,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 6,
+                        ),
+                        leading: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: theme.colorScheme.primary
+                                .withValues(alpha: 0.15),
+                          ),
+                          child: Icon(
+                            Icons.fitness_center,
+                            size: 18,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
                         title: Text(
                           plan.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        subtitle: Text('${plan.exerciseCount} exercises'),
-                        trailing: const Icon(Icons.chevron_right),
+                        subtitle: Text('$exerciseCount exercises'),
                         onTap: () => Navigator.of(sheetContext).pop(plan),
                       );
                     },
@@ -176,7 +220,8 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
 
     if (selected == null || !mounted) return;
 
-    final alreadyAdded = selected.exercises.any((e) => e.exerciseId == widget.exercise.id);
+    final alreadyAdded = selected.exercises
+        .any((e) => e.exerciseId.trim() == widget.exercise.id.trim());
     final updatedExercises = alreadyAdded
         ? selected.exercises
         : [
@@ -196,6 +241,30 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
     try {
       await _planRepository.upsertPlan(updated);
       if (!mounted) return;
+
+      WorkoutData? workoutData;
+      try {
+        workoutData = Provider.of<WorkoutData>(context, listen: false);
+      } catch (_) {
+        workoutData = null;
+      }
+      final workoutName = selected.name;
+      if (workoutData != null &&
+          workoutData.getWorkoutList().any((w) => w.name == workoutName)) {
+        final alreadyInWorkout = workoutData
+            .getRelevantWorkout(workoutName)
+            .exercises
+            .any((e) => e.id == widget.exercise.id);
+        if (!alreadyInWorkout && !alreadyAdded) {
+          workoutData.addExercise(
+            workoutName,
+            widget.exercise.displayName,
+            '',
+            '',
+            '',
+          );
+        }
+      }
       messenger.showSnackBar(
         SnackBar(
           content: Text(
@@ -375,6 +444,9 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
             .trim();
 
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final onSurface = theme.colorScheme.onSurface;
+    final onSurfaceMuted = onSurface.withValues(alpha: 0.65);
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       body: Stack(
@@ -386,9 +458,9 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                 pinned: true,
                 elevation: 0,
                 leading: IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.chevron_left,
-                    color: Colors.white,
+                    color: onSurface,
                     size: 28,
                   ),
                   onPressed: () => Navigator.of(context).maybePop(),
@@ -396,7 +468,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                 title: Text(
                   'DETAILS',
                   style: TextStyle(
-                    color: Colors.grey[400],
+                    color: onSurfaceMuted,
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 1.5,
@@ -405,7 +477,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                 centerTitle: true,
                 actions: [
                   IconButton(
-                    icon: const Icon(Icons.bookmark_border, color: Colors.white),
+                    icon: Icon(Icons.bookmark_border, color: onSurface),
                     onPressed: () {},
                   ),
                 ],
@@ -515,8 +587,8 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                       const SizedBox(height: 24),
                       Text(
                         exercise.displayName,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: onSurface,
                           fontSize: 28,
                           fontWeight: FontWeight.bold,
                           height: 1.2,
@@ -538,8 +610,10 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                           _chip(
                             icon: Icons.person,
                             label: exercise.bodyPart,
-                            bgColor: const Color(0xFF1E293B),
-                            textColor: const Color(0xFFCBD5E1),
+                            bgColor: isDark
+                                ? const Color(0xFF1E293B)
+                                : theme.colorScheme.primary.withValues(alpha: 0.10),
+                            textColor: isDark ? const Color(0xFFCBD5E1) : theme.colorScheme.primary,
                             borderColor: Theme.of(context).dividerColor,
                           ),
                         ],
@@ -548,7 +622,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                       Text(
                         subtitle,
                         style: TextStyle(
-                          color: Colors.grey[400],
+                          color: onSurfaceMuted,
                           fontSize: 14,
                         ),
                       ),
@@ -561,10 +635,10 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                             color: Color(0xFF818CF8),
                           ),
                           const SizedBox(width: 8),
-                          const Text(
+                          Text(
                             'Description',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: onSurface,
                               fontSize: 18,
                               fontWeight: FontWeight.w600,
                             ),
@@ -576,7 +650,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                         Text(
                           'No description available for this exercise.',
                           style: TextStyle(
-                            color: Colors.grey[400],
+                            color: onSurfaceMuted,
                             fontSize: 14,
                             height: 1.6,
                           ),
@@ -585,7 +659,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                         LayoutBuilder(
                           builder: (context, constraints) {
                             final style = TextStyle(
-                              color: Colors.grey[400],
+                              color: onSurfaceMuted,
                               fontSize: 14,
                               height: 1.6,
                             );
@@ -710,10 +784,10 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                         ],
                       ),
                       const SizedBox(height: 32),
-                      const Text(
+                      Text(
                         'Instructions',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: onSurface,
                           fontSize: 18,
                           fontWeight: FontWeight.w600,
                         ),
@@ -722,7 +796,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                       if (exercise.instructions.isEmpty)
                         Text(
                           'No instructions available for this exercise.',
-                          style: TextStyle(color: Colors.grey[400]),
+                          style: TextStyle(color: onSurfaceMuted),
                         )
                       else
                         ListView.builder(
@@ -782,7 +856,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
                                       child: Text(
                                         step,
                                         style: TextStyle(
-                                          color: Colors.grey[300],
+                                          color: onSurfaceMuted,
                                           fontSize: 14,
                                           height: 1.6,
                                         ),
