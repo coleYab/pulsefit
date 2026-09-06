@@ -1,19 +1,27 @@
 import 'package:flutter/foundation.dart';
 import 'package:gym_app/data/exercise_api_service.dart';
+import 'package:gym_app/data/exercise_firestore_service.dart';
 import 'package:gym_app/data/exercise_model.dart';
 import 'package:gym_app/services/hive_service.dart';
 
 class ExerciseRepository {
-  ExerciseRepository({ExerciseApiService? apiService})
-      : _apiService = apiService ?? ExerciseApiService();
+  ExerciseRepository({
+    ExerciseApiService? apiService,
+    ExerciseFirestoreService? firestoreService,
+  })  : _apiService = apiService ?? ExerciseApiService(),
+        _firestoreService = firestoreService ?? ExerciseFirestoreService();
 
   final ExerciseApiService _apiService;
+  final ExerciseFirestoreService _firestoreService;
 
   List<Exercise>? _inMemoryCache;
 
-  Future<List<Exercise>> loadExercises() async {
+  Future<List<Exercise>> loadExercises({
+    void Function(int loaded, int total)? onProgress,
+  }) async {
     // Return from memory cache if available
     if (_inMemoryCache != null) {
+      onProgress?.call(_inMemoryCache!.length, _inMemoryCache!.length);
       return _inMemoryCache!;
     }
 
@@ -21,17 +29,23 @@ class ExerciseRepository {
       final cached = HiveService.readCachedExercises();
       if (cached != null && cached.isNotEmpty) {
         _inMemoryCache = cached;
+        onProgress?.call(cached.length, cached.length);
         return cached;
       }
 
-      // If we get here, we need to fetch from the API
-      final fetched = await _apiService.fetchAllExercises(totalLimit: 1500);
-      
-      // Save to Hive
-      await HiveService.writeCachedExercises(fetched);
-      
-      _inMemoryCache = fetched;
-      return fetched;
+      final fetched = await _firestoreService.fetchAllExercisesWithProgress(
+        onProgress: onProgress,
+      );
+      if (fetched.isNotEmpty) {
+        await HiveService.writeCachedExercises(fetched);
+        _inMemoryCache = fetched;
+        onProgress?.call(fetched.length, fetched.length);
+        return fetched;
+      }
+
+      throw Exception(
+        'No exercises found in Firestore. Seed the exercise_pages collection first.',
+      );
       
     } catch (e) {
       debugPrint('Error loading exercises: $e');
@@ -60,7 +74,7 @@ class ExerciseRepository {
     final current = await loadExercises();
     final existingIndex = current.indexWhere((e) => e.id == trimmed);
     final existing = existingIndex == -1 ? null : current[existingIndex];
-    if (existing != null && existing.instructions.isNotEmpty) {
+    if (existing != null) {
       return existing;
     }
 

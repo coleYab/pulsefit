@@ -11,6 +11,7 @@ class HomeHeader extends StatelessWidget {
   final String displayName;
   final String? profileImagePath;
   final VoidCallback? onAvatarTap;
+  final int? pendingSyncCount;
 
   const HomeHeader({
     super.key,
@@ -18,6 +19,7 @@ class HomeHeader extends StatelessWidget {
     required this.displayName,
     this.profileImagePath,
     this.onAvatarTap,
+    this.pendingSyncCount,
   });
 
   @override
@@ -28,6 +30,8 @@ class HomeHeader extends StatelessWidget {
         ? theme.colorScheme.onSurface.withValues(alpha: 0.65)
         : const Color(0xFF9E9E9E);
     final nameColor = isLight ? theme.colorScheme.onSurface : Colors.white;
+    final pending = pendingSyncCount ?? 0;
+    final isSynced = pending == 0;
 
     final path = (profileImagePath ?? '').trim();
     final hasImage = path.isNotEmpty && File(path).existsSync();
@@ -84,6 +88,43 @@ class HomeHeader extends StatelessWidget {
                       fontWeight: FontWeight.w800,
                       letterSpacing: isLight ? -0.6 : null,
                     ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 250),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: isSynced
+                        ? theme.colorScheme.primary.withValues(alpha: 0.14)
+                        : Colors.orange.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: isSynced
+                          ? theme.colorScheme.primary.withValues(alpha: 0.22)
+                          : Colors.orange.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isSynced ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
+                        size: 14,
+                        color: isSynced ? theme.colorScheme.primary : Colors.orange,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        isSynced ? 'Synced' : 'Not synced ($pending)',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: isSynced
+                              ? theme.colorScheme.primary
+                              : Colors.orange,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],

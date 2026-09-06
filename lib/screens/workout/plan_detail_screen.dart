@@ -35,10 +35,14 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
 
   Future<void> _openScheduleSheet() async {
     final existing = await _scheduleRepository.getSchedule(widget.plan.id);
+    final today = DateTime.now();
+    final todayDate = DateTime(today.year, today.month, today.day);
 
     final initialRepeat = existing?.repeat ?? 'weekly';
-    final initialDate = existing?.date == null ? null : DateTime.tryParse(existing!.date!);
-    final initialWeekdays = existing?.weekdays.toSet() ?? <int>{1, 3, 5};
+    final initialDate = existing?.date == null
+        ? todayDate
+        : DateTime.tryParse(existing!.date!);
+    final initialWeekdays = existing?.weekdays.toSet() ?? <int>{today.weekday};
     final initialTime = TimeOfDay(
       hour: existing?.hour ?? 8,
       minute: existing?.minute ?? 0,

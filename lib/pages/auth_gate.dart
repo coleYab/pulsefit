@@ -18,6 +18,7 @@ class AuthGate extends StatefulWidget {
 class _AuthGateState extends State<AuthGate> {
   bool _didStartSync = false;
   String? _syncUid;
+  Future<void>? _syncFuture;
 
   Future<void> _migrateLegacyBoxesIfNeeded(String uid) async {
     final settingsBox = await Hive.openBox('settings_box');
@@ -91,6 +92,7 @@ class _AuthGateState extends State<AuthGate> {
           if (_syncUid != uid) {
             _syncUid = uid;
             _didStartSync = false;
+            _syncFuture = null;
           }
 
           return FutureBuilder<Box>(
@@ -113,18 +115,29 @@ class _AuthGateState extends State<AuthGate> {
 
               if (!_didStartSync) {
                 _didStartSync = true;
-                Future(() async {
+                _syncFuture = () async {
                   try {
                     await SyncService().initialSync();
                   } catch (_) {
                     // ignore sync errors on boot; app remains usable offline
                   }
-                });
+                }();
               }
 
-              return ChangeNotifierProvider(
-                create: (_) => WorkoutData(boxSnap.data!),
-                child: const MainWrapper(),
+              return FutureBuilder<void>(
+                future: _syncFuture,
+                builder: (context, syncSnap) {
+                  if (syncSnap.connectionState == ConnectionState.waiting) {
+                    return const Scaffold(
+                      body: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+
+                  return ChangeNotifierProvider(
+                    create: (_) => WorkoutData(boxSnap.data!),
+                    child: const MainWrapper(),
+                  );
+                },
               );
             },
           );

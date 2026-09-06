@@ -6,5 +6,9 @@
 
     <permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED"/>
     <permission android:name="android.permission.health.WRITE_ACTIVE_CALORIES_BURNED"/>
+    <permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED"/>
+    <permission android:name="android.permission.health.WRITE_TOTAL_CALORIES_BURNED"/>
+    <permission android:name="android.permission.health.READ_EXERCISE"/>
+    <permission android:name="android.permission.health.WRITE_EXERCISE"/>
 
 </health-permissions>

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:gym_app/services/notification_service.dart';
 
 class PlanScheduleSheet extends StatefulWidget {
   final String planName;
@@ -169,15 +170,19 @@ class _PlanScheduleSheetState extends State<PlanScheduleSheet> {
   }
 
   Future<void> _save() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final rootMessenger = ScaffoldMessenger.of(
+      Navigator.of(context, rootNavigator: true).context,
+    );
     if (_repeat == 'weekly' && _weekdays.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(content: Text('Pick at least one day.')),
       );
       return;
     }
 
     if (_repeat == 'none' && _date == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(content: Text('Pick a date.')),
       );
       return;
@@ -196,14 +201,21 @@ class _PlanScheduleSheetState extends State<PlanScheduleSheet> {
         sendReminder: _sendReminder,
         reminderMinutesBefore: _reminderMinutesBefore,
       );
+      final pending = await NotificationService().pendingRequests();
+      debugPrint('PlanScheduleSheet: pending notifications=${pending.length}');
+      for (final p in pending.take(8)) {
+        debugPrint(
+          'PlanScheduleSheet: pending id=${p.id} title=${p.title} body=${p.body}',
+        );
+      }
       if (!mounted) return;
       await _closeSheet();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Schedule saved.')),
+      rootMessenger.showSnackBar(
+        SnackBar(content: Text('Schedule saved (${pending.length} scheduled).')),
       );
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      rootMessenger.showSnackBar(
         const SnackBar(content: Text('Failed to save schedule.')),
       );
     } finally {

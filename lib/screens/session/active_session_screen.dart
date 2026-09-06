@@ -39,7 +39,7 @@ class _ActiveSessionGifUrlCache {
               : 'https://${rawUrl.replaceFirst(RegExp(r'^/+'), '')}');
 
       if (normalized.isNotEmpty) return normalized;
-      return exercise.rapidApiImageUrl(resolution: resolution);
+      return '';
     });
 
     _inFlightByExerciseId[id] = future;
@@ -324,8 +324,6 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
   Widget _exercisePreview(BuildContext context, Exercise exercise) {
     final theme = Theme.of(context);
     final catalogEx = _findCatalogExerciseByName(exercise.name);
-    final apiKey = dotenv.env['RAPIDAPI_KEY'] ?? '';
-    final host = dotenv.env['RAPIDAPI_HOST'] ?? 'exercisedb.p.rapidapi.com';
     final containerColor = theme.colorScheme.surfaceContainerHighest;
 
     if (catalogEx == null) {
@@ -386,17 +384,6 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
           );
         }
 
-        final isRapid = url.contains('exercisedb.p.rapidapi.com/image');
-        final headers = isRapid
-            ? {
-                'X-RapidAPI-Key': apiKey,
-                'X-RapidAPI-Host': host,
-              }
-            : const {
-                'Accept': 'image/*',
-                'User-Agent': 'Mozilla/5.0',
-              };
-
         return ClipRRect(
           borderRadius: BorderRadius.circular(18),
           child: SizedBox(
@@ -404,7 +391,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
             width: double.infinity,
             child: CachedNetworkImage(
               imageUrl: url,
-              httpHeaders: headers,
+              httpHeaders: const {
+                'Accept': 'image/*',
+                'User-Agent': 'Mozilla/5.0',
+              },
               fit: BoxFit.cover,
               placeholder: (context, _) => Container(
                 color: containerColor,

@@ -338,6 +338,15 @@ String? _normalizeTargetMuscle(String? raw) {
   return null;
 }
 
+String _inferBenchmarkTypeFromName(String name) {
+  final lower = name.toLowerCase();
+  if (lower.contains('bench')) return 'benchpress';
+  if (lower.contains('chest') && lower.contains('press')) return 'benchpress';
+  if (lower.contains('squat')) return 'squat';
+  if (lower.contains('deadlift')) return 'deadlift';
+  return 'none';
+}
+
 Map<String, Map<DateTime, double>> _computeOneRmSeries(
   List<Map<String, dynamic>> sessions,
 ) {
@@ -360,7 +369,12 @@ Map<String, Map<DateTime, double>> _computeOneRmSeries(
       if (ex is! Map) continue;
       final map = Map<String, dynamic>.from(ex);
       final btRaw = (map['benchmarkType'] ?? 'none').toString();
-      final bt = btRaw.toLowerCase();
+      final btFromField = btRaw.toLowerCase();
+      final name = (map['name'] as String?) ?? '';
+      final inferred = name.trim().isEmpty ? 'none' : _inferBenchmarkTypeFromName(name);
+      final bt = (btFromField == 'none' || btFromField.trim().isEmpty)
+          ? inferred
+          : btFromField;
       if (bt != 'benchpress' && bt != 'squat' && bt != 'deadlift') continue;
 
       final key = bt == 'benchpress' ? 'benchPress' : bt;

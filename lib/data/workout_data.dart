@@ -142,6 +142,7 @@ class WorkoutData extends ChangeNotifier {
   String _inferBenchmarkType(String name) {
     final lower = name.toLowerCase();
     if (lower.contains('bench')) return 'benchpress';
+    if (lower.contains('chest') && lower.contains('press')) return 'benchpress';
     if (lower.contains('squat')) return 'squat';
     if (lower.contains('deadlift')) return 'deadlift';
     return 'none';

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:gym_app/data/app_settings_repository.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -15,10 +16,21 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
 
   bool _initialized = false;
+  bool _canScheduleExactAlarms = true;
 
   void Function(String? payload)? _onNotificationTap;
 
   final AppSettingsRepository _settingsRepository = AppSettingsRepository();
+
+  AndroidFlutterLocalNotificationsPlugin? get _androidPlugin =>
+      _flutterLocalNotificationsPlugin
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+
+  AndroidScheduleMode get _preferredAndroidScheduleMode =>
+      _canScheduleExactAlarms
+          ? AndroidScheduleMode.exactAllowWhileIdle
+          : AndroidScheduleMode.inexactAllowWhileIdle;
 
   Future<bool> popupsEnabled() async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
@@ -32,24 +44,100 @@ class NotificationService {
     }
     if (_initialized) return;
 
-    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
-    const initializationSettings = InitializationSettings(
-      android: androidInit,
-    );
-
+    debugPrint('NotificationService: Initializing...');
+    const androidSettings =
+        AndroidInitializationSettings('@mipmap/ic_launcher');
+    const settings = InitializationSettings(android: androidSettings);
     await _flutterLocalNotificationsPlugin.initialize(
-      initializationSettings,
-      onDidReceiveNotificationResponse: (response) {
-        try {
-          _onNotificationTap?.call(response.payload);
-        } catch (_) {
-          // ignore
-        }
+      settings,
+      onDidReceiveNotificationResponse: (NotificationResponse response) {
+        _onNotificationTap?.call(response.payload);
       },
     );
 
+    // Ensure Android notification channels exist (some OEMs behave better with explicit creation).
+    try {
+      await _androidPlugin?.createNotificationChannel(
+        const AndroidNotificationChannel(
+          'one_time_channel_v2',
+          'One-time reminders',
+          description: 'One-time workout reminders',
+          importance: Importance.max,
+        ),
+      );
+      await _androidPlugin?.createNotificationChannel(
+        const AndroidNotificationChannel(
+          'daily_channel_v2',
+          'Daily reminders',
+          description: 'Daily workout and hydration reminders',
+          importance: Importance.max,
+        ),
+      );
+      await _androidPlugin?.createNotificationChannel(
+        const AndroidNotificationChannel(
+          'weekly_channel_v2',
+          'Weekly reminders',
+          description: 'Weekly workout reminders on selected days',
+          importance: Importance.max,
+        ),
+      );
+    } catch (e) {
+      debugPrint('NotificationService: Failed to create channels: $e');
+    }
+
+    // Request Android 13+ permission
+    try {
+      final granted = await _androidPlugin?.requestNotificationsPermission();
+      debugPrint('NotificationService: Android permission granted=$granted');
+    } catch (_) {
+      debugPrint('NotificationService: Failed to request Android permission');
+    }
+
+    // Request/check Android 12+ exact alarm capability
+    try {
+      final canExact = await _androidPlugin?.canScheduleExactNotifications();
+      if (canExact == false) {
+        final requested = await _androidPlugin?.requestExactAlarmsPermission();
+        debugPrint(
+          'NotificationService: Requested exact alarms permission result=$requested',
+        );
+      }
+      _canScheduleExactAlarms =
+          await _androidPlugin?.canScheduleExactNotifications() ?? true;
+      debugPrint(
+        'NotificationService: canScheduleExactNotifications=$_canScheduleExactAlarms',
+      );
+    } catch (e) {
+      _canScheduleExactAlarms = true;
+      debugPrint(
+        'NotificationService: Failed to verify exact alarm capability: $e',
+      );
+    }
+
+    // iOS permission
+    try {
+      final ios = _flutterLocalNotificationsPlugin.resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin>();
+      await ios?.requestPermissions(alert: true, badge: true, sound: true);
+    } catch (_) {
+      // ignore
+    }
+
     tz.initializeTimeZones();
+    try {
+      final tzInfo = await FlutterTimezone.getLocalTimezone();
+      debugPrint('NotificationService: Local timezone=${tzInfo.identifier}');
+      tz.setLocalLocation(tz.getLocation(tzInfo.identifier));
+    } catch (e) {
+      debugPrint('NotificationService: Failed to set local timezone: $e');
+      try {
+        tz.setLocalLocation(tz.getLocation('Etc/UTC'));
+      } catch (_) {
+        // ignore
+      }
+    }
     _initialized = true;
+    debugPrint('NotificationService: Initialization complete');
   }
 
   Future<void> scheduleOneTimeNotification({
@@ -59,28 +147,52 @@ class NotificationService {
     required String body,
     String? payload,
   }) async {
-    if (!await popupsEnabled()) return;
+    if (!await popupsEnabled()) {
+      debugPrint('NotificationService: popups disabled; skipping scheduleOneTimeNotification id=$id title=$title');
+      return;
+    }
+    debugPrint('NotificationService: Scheduling one-time id=$id at=$dateTime title=$title');
     final androidDetails = AndroidNotificationDetails(
-      'one_time_channel',
+      'one_time_channel_v2',
       'One-time reminders',
       channelDescription: 'One-time workout reminders',
-      importance: Importance.defaultImportance,
-      priority: Priority.defaultPriority,
+      importance: Importance.max,
+      priority: Priority.high,
+      playSound: true,
+      enableVibration: true,
     );
 
     final details = NotificationDetails(android: androidDetails);
 
-    await _flutterLocalNotificationsPlugin.zonedSchedule(
-      id,
-      title,
-      body,
-      dateTime,
-      details,
-      payload: payload,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
-    );
+    try {
+      await _flutterLocalNotificationsPlugin.zonedSchedule(
+        id,
+        title,
+        body,
+        dateTime,
+        details,
+        payload: payload,
+        androidScheduleMode: _preferredAndroidScheduleMode,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+      );
+    } catch (e) {
+      debugPrint(
+        'NotificationService: Exact schedule failed for id=$id, retrying inexact. error=$e',
+      );
+      await _flutterLocalNotificationsPlugin.zonedSchedule(
+        id,
+        title,
+        body,
+        dateTime,
+        details,
+        payload: payload,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+      );
+    }
+    debugPrint('NotificationService: Scheduled one-time id=$id');
   }
 
   Future<void> scheduleDailyNotification({
@@ -92,11 +204,13 @@ class NotificationService {
   }) async {
     if (!await popupsEnabled()) return;
     final androidDetails = AndroidNotificationDetails(
-      'daily_channel',
+      'daily_channel_v2',
       'Daily reminders',
       channelDescription: 'Daily workout and hydration reminders',
-      importance: Importance.defaultImportance,
-      priority: Priority.defaultPriority,
+      importance: Importance.max,
+      priority: Priority.high,
+      playSound: true,
+      enableVibration: true,
     );
 
     final details = NotificationDetails(android: androidDetails);
@@ -115,18 +229,36 @@ class NotificationService {
       scheduled = scheduled.add(const Duration(days: 1));
     }
 
-    await _flutterLocalNotificationsPlugin.zonedSchedule(
-      id,
-      title,
-      body,
-      scheduled,
-      details,
-      payload: payload,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      matchDateTimeComponents: DateTimeComponents.time,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
-    );
+    try {
+      await _flutterLocalNotificationsPlugin.zonedSchedule(
+        id,
+        title,
+        body,
+        scheduled,
+        details,
+        payload: payload,
+        androidScheduleMode: _preferredAndroidScheduleMode,
+        matchDateTimeComponents: DateTimeComponents.time,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+      );
+    } catch (e) {
+      debugPrint(
+        'NotificationService: Daily exact schedule failed for id=$id, retrying inexact. error=$e',
+      );
+      await _flutterLocalNotificationsPlugin.zonedSchedule(
+        id,
+        title,
+        body,
+        scheduled,
+        details,
+        payload: payload,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.time,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+      );
+    }
   }
 
   Future<void> scheduleWeeklyNotification({
@@ -139,11 +271,13 @@ class NotificationService {
   }) async {
     if (!await popupsEnabled()) return;
     final androidDetails = AndroidNotificationDetails(
-      'weekly_channel',
+      'weekly_channel_v2',
       'Weekly reminders',
       channelDescription: 'Weekly workout reminders on selected days',
-      importance: Importance.defaultImportance,
-      priority: Priority.defaultPriority,
+      importance: Importance.max,
+      priority: Priority.high,
+      playSound: true,
+      enableVibration: true,
     );
 
     final details = NotificationDetails(android: androidDetails);
@@ -167,18 +301,36 @@ class NotificationService {
       scheduled = scheduled.add(const Duration(days: 7));
     }
 
-    await _flutterLocalNotificationsPlugin.zonedSchedule(
-      id,
-      title,
-      body,
-      scheduled,
-      details,
-      payload: payload,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
-    );
+    try {
+      await _flutterLocalNotificationsPlugin.zonedSchedule(
+        id,
+        title,
+        body,
+        scheduled,
+        details,
+        payload: payload,
+        androidScheduleMode: _preferredAndroidScheduleMode,
+        matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+      );
+    } catch (e) {
+      debugPrint(
+        'NotificationService: Weekly exact schedule failed for id=$id, retrying inexact. error=$e',
+      );
+      await _flutterLocalNotificationsPlugin.zonedSchedule(
+        id,
+        title,
+        body,
+        scheduled,
+        details,
+        payload: payload,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+      );
+    }
   }
 
   Future<void> cancel(int id) async {
@@ -187,5 +339,9 @@ class NotificationService {
 
   Future<void> cancelAll() async {
     await _flutterLocalNotificationsPlugin.cancelAll();
+  }
+
+  Future<List<PendingNotificationRequest>> pendingRequests() async {
+    return _flutterLocalNotificationsPlugin.pendingNotificationRequests();
   }
 }

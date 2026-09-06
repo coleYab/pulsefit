@@ -4,6 +4,7 @@ import 'package:gym_app/data/exercise_repository.dart';
 import 'package:gym_app/data/workout_plan.dart';
 import 'package:gym_app/data/workout_plan_repository.dart';
 import 'package:gym_app/pages/_add_plan_exercise_details_sheet.dart';
+import 'package:gym_app/widgets/exercise_initial_download_screen.dart';
 
 class ExerciseLibraryPage extends StatefulWidget {
   const ExerciseLibraryPage({super.key});
@@ -19,6 +20,8 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
   List<Exercise> _allExercises = const [];
   bool _isLoading = true;
   Object? _loadError;
+  int _loadedCount = 0;
+  int _totalCount = 0;
 
   String _searchQuery = '';
   String? _selectedMuscle;
@@ -236,10 +239,20 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
     setState(() {
       _isLoading = true;
       _loadError = null;
+      _loadedCount = 0;
+      _totalCount = 0;
     });
 
     try {
-      final exercises = await _exerciseRepository.loadExercises();
+      final exercises = await _exerciseRepository.loadExercises(
+        onProgress: (loaded, total) {
+          if (!mounted) return;
+          setState(() {
+            _loadedCount = loaded;
+            _totalCount = total;
+          });
+        },
+      );
       if (!mounted) return;
       setState(() {
         _allExercises = exercises;
@@ -293,6 +306,15 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return ExerciseInitialDownloadScreen(
+        loaded: _loadedCount,
+        total: _totalCount,
+        error: _loadError,
+        onRetry: _loadExercises,
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Exercise Library'),
@@ -340,45 +362,43 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
             ),
             const SizedBox(height: 12),
             Expanded(
-              child: _isLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : (_loadError != null)
-                      ? Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Text('Failed to load exercises.'),
-                              const SizedBox(height: 8),
-                              ElevatedButton(
-                                onPressed: _loadExercises,
-                                child: const Text('Retry'),
-                              ),
-                            ],
+              child: (_loadError != null)
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('Failed to load exercises.'),
+                          const SizedBox(height: 8),
+                          ElevatedButton(
+                            onPressed: _loadExercises,
+                            child: const Text('Retry'),
                           ),
-                        )
-                      : ListView.builder(
-                          itemCount: _filteredExercises.length,
-                          itemBuilder: (context, index) {
-                            final exercise = _filteredExercises[index];
-                            return Card(
-                              margin: const EdgeInsets.only(bottom: 8),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: ListTile(
-                                title: Text(exercise.displayName),
-                                subtitle: Text(
-                                  '${exercise.bodyPart} • '
-                                  '${exercise.displayEquipment} • '
-                                  '${exercise.displayTargetMuscle}',
-                                ),
-                                onTap: () {
-                                  _showExerciseDetail(exercise);
-                                },
-                              ),
-                            );
-                          },
-                        ),
+                        ],
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: _filteredExercises.length,
+                      itemBuilder: (context, index) {
+                        final exercise = _filteredExercises[index];
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: ListTile(
+                            title: Text(exercise.displayName),
+                            subtitle: Text(
+                              '${exercise.bodyPart} • '
+                              '${exercise.displayEquipment} • '
+                              '${exercise.displayTargetMuscle}',
+                            ),
+                            onTap: () {
+                              _showExerciseDetail(exercise);
+                            },
+                          ),
+                        );
+                      },
+                    ),
             ),
           ],
         ),

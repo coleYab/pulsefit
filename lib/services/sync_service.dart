@@ -17,6 +17,7 @@ class SyncService {
   static const String _sessionsCollection = 'sessions';
   static const String _legacySessionsDocId = 'all';
   static const String _metaDocId = '__meta__';
+  static const String _pendingSessionsKey = 'pending_sessions_v1';
 
   Future<void> initialSync() async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
@@ -27,6 +28,7 @@ class SyncService {
       await _syncPlanSchedules(uid);
       await _syncReminders(uid);
       await _syncSessions(uid);
+      await _pushPendingSessions(uid);
       await _setSyncStatus(uid, error: null);
     } catch (e) {
       await _setSyncStatus(uid, error: e.toString());
@@ -43,15 +45,60 @@ class SyncService {
       throw ArgumentError('Session is missing id');
     }
 
-    await _db
+    try {
+      await _db
+          .collection('users')
+          .doc(uid)
+          .collection(_sessionsCollection)
+          .doc(id)
+          .set({
+        ...Map<String, dynamic>.from(session),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (e) {
+      // Offline-first: if we can't push now, keep a local pending queue.
+      try {
+        final box = await Hive.openBox('${_sessionsBoxNameBase}_$uid');
+        final raw = box.get(_pendingSessionsKey);
+        final list = raw is List ? List.from(raw) : <dynamic>[];
+        list.add(Map<String, dynamic>.from(session));
+        await box.put(_pendingSessionsKey, list);
+      } catch (_) {
+        // ignore - keep app usable
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _pushPendingSessions(String uid) async {
+    final box = await Hive.openBox('${_sessionsBoxNameBase}_$uid');
+    final raw = box.get(_pendingSessionsKey);
+    if (raw is! List || raw.isEmpty) return;
+
+    final sessionsCol = _db
         .collection('users')
         .doc(uid)
-        .collection(_sessionsCollection)
-        .doc(id)
-        .set({
-      ...Map<String, dynamic>.from(session),
-      'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+        .collection(_sessionsCollection);
+
+    final remaining = <dynamic>[];
+
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final map = Map<String, dynamic>.from(item);
+      final id = (map['id'] as String?)?.trim() ?? '';
+      if (id.isEmpty) continue;
+
+      try {
+        await sessionsCol.doc(id).set({
+          ...map,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      } catch (_) {
+        remaining.add(map);
+      }
+    }
+
+    await box.put(_pendingSessionsKey, remaining);
   }
 
   /// Write-through helpers used by repositories/UI.

@@ -26,7 +26,8 @@ class WorkoutHubScreen extends StatefulWidget {
   State<WorkoutHubScreen> createState() => _WorkoutHubScreenState();
 }
 
-class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
+class _WorkoutHubScreenState extends State<WorkoutHubScreen>
+    with WidgetsBindingObserver {
   final ExerciseRepository _exerciseRepository = ExerciseRepository();
   Future<List<Exercise>>? _exercisesFuture;
   final WorkoutPlanRepository _planRepository = WorkoutPlanRepository();
@@ -38,6 +39,8 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
   final TextEditingController _equipmentSearchController =
       TextEditingController();
   final Set<String> _activeFilters = <String>{};
+
+  Timer? _midnightRefreshTimer;
   final Set<String> _activeCategories = <String>{};
   Timer? _searchDebounce;
   final ScrollController _scrollController = ScrollController();
@@ -66,10 +69,33 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
     });
   }
 
+  void _scheduleMidnightRefresh() {
+    _midnightRefreshTimer?.cancel();
+    final now = DateTime.now();
+    final nextMidnight = DateTime(now.year, now.month, now.day)
+        .add(const Duration(days: 1));
+    final wait = nextMidnight.difference(now);
+    _midnightRefreshTimer = Timer(wait + const Duration(seconds: 1), () {
+      if (!mounted) return;
+      setState(() {});
+      _scheduleMidnightRefresh();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (!mounted) return;
+      setState(() {});
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _plansListenableFuture = _planRepository.plansListenable();
+    _scheduleMidnightRefresh();
     _scrollController.addListener(() {
       if (!_scrollController.hasClients) return;
 
@@ -628,6 +654,8 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _midnightRefreshTimer?.cancel();
     _searchDebounce?.cancel();
     _searchController.dispose();
     _equipmentSearchController.dispose();
@@ -1138,10 +1166,14 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
 
   Future<void> _showScheduleSheet(WorkoutPlan plan) async {
     final existing = await _scheduleRepository.getSchedule(plan.id);
+    final today = DateTime.now();
+    final todayDate = DateTime(today.year, today.month, today.day);
 
     final initialRepeat = existing?.repeat ?? 'weekly';
-    final initialDate = existing?.date == null ? null : DateTime.tryParse(existing!.date!);
-    final initialWeekdays = existing?.weekdays.toSet() ?? <int>{1, 3, 5};
+    final initialDate = existing?.date == null
+        ? todayDate
+        : DateTime.tryParse(existing!.date!);
+    final initialWeekdays = existing?.weekdays.toSet() ?? <int>{today.weekday};
     final initialTime = TimeOfDay(
       hour: existing?.hour ?? 8,
       minute: existing?.minute ?? 0,

@@ -152,19 +152,30 @@ class PlanScheduleRepository {
         return;
       }
 
-      // For repeating reminders we schedule one-time notifications for the upcoming window.
-      // This enables the "exact-time follow-up" to be canceled per occurrence.
+      // Repeating plans should use recurring weekly alarms for each selected day.
+      // This matches routine expectations and avoids scheduling dozens of one-time entries.
       final weekdays = schedule.repeat == 'daily'
           ? List<int>.generate(7, (i) => i + 1)
           : schedule.weekdays;
 
-      final today = DateTime.now();
-      for (int i = 0; i <= _maxDaysToSchedule; i++) {
-        final d = DateTime(today.year, today.month, today.day).add(
-          Duration(days: i),
+      if (weekdays.isEmpty) return;
+
+      for (final weekday in weekdays) {
+        final adjusted = _applyOffsetToWeekdayTime(
+          weekday: weekday,
+          time: TimeOfDay(hour: schedule.hour, minute: schedule.minute),
+          offset: offset,
         );
-        if (!weekdays.contains(d.weekday)) continue;
-        await scheduleForDate(d);
+        await NotificationService().scheduleWeeklyNotification(
+          id: _notificationId(schedule.planId, weekday),
+          weekday: adjusted.weekday,
+          time: adjusted.time,
+          title: 'Workout reminder',
+          body: offset.inMinutes <= 0
+              ? planName
+              : 'In ${offset.inMinutes} min • $planName',
+          payload: '/notifications',
+        );
       }
     } catch (_) {
       // ignore notification errors
@@ -204,53 +215,15 @@ class PlanScheduleRepository {
   }
 
   Future<void> cancelExactFollowUpsOnAppOpen() async {
-    final box = await _openBox();
-    final schedules = decodeSchedulesFromBox(box);
-    final now = tz.TZDateTime.now(tz.local);
-
-    for (final schedule in schedules.values) {
-      if (!schedule.sendReminder) continue;
-      if (schedule.reminderMinutesBefore <= 0) continue;
-
-      final offset = Duration(minutes: schedule.reminderMinutesBefore);
-      final weekdays = schedule.repeat == 'daily'
-          ? List<int>.generate(7, (i) => i + 1)
-          : schedule.weekdays;
-
-      final today = DateTime(now.year, now.month, now.day);
-      for (int i = 0; i <= 2; i++) {
-        final d = today.add(Duration(days: i));
-
-        if (schedule.repeat == 'none') {
-          final dateStr = schedule.date;
-          if (dateStr == null || dateStr.isEmpty) break;
-          final dt = DateTime.tryParse(dateStr);
-          if (dt == null) break;
-          final target = DateTime(dt.year, dt.month, dt.day);
-          if (target != d) continue;
-        } else {
-          if (!weekdays.contains(d.weekday)) continue;
-        }
-
-        final exact = tz.TZDateTime(
-          tz.local,
-          d.year,
-          d.month,
-          d.day,
-          schedule.hour,
-          schedule.minute,
-        );
-        final pre = exact.subtract(offset);
-
-        if (now.isAfter(pre) && now.isBefore(exact)) {
-          final dateStr =
-              '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-          await NotificationService().cancel(
-            _exactNotificationId(schedule.planId, dateStr),
-          );
-        }
-      }
-    }
+    // Disabled intentionally.
+    //
+    // This previous behavior canceled exact follow-up reminders whenever the app
+    // was opened between pre-reminder time and exact session time. For short
+    // lead-time schedules (e.g. now + 2 min with a 15-min offset), that removed
+    // the only pending notification and users received nothing.
+    //
+    // Keeping exact follow-ups is safer than over-canceling.
+    return;
   }
 
   _AdjustedWeekdayTime _applyOffsetToWeekdayTime({

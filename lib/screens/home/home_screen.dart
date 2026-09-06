@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -28,140 +31,204 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _BmiCard extends StatelessWidget {
+class _BmiCard extends StatefulWidget {
   const _BmiCard();
 
-  List<PieChartSectionData> _sections(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
-    return List<PieChartSectionData>.generate(2, (i) {
-      switch (i) {
-        case 0:
-          return PieChartSectionData(
-            color: primary.withValues(alpha: 0.85),
-            value: 33,
-            title: '',
-            radius: 52,
-            titlePositionPercentageOffset: 0.55,
-            badgeWidget: const Text(
-              '20.1',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            badgePositionPercentageOffset: 0.0,
-          );
-        case 1:
-          return PieChartSectionData(
+  @override
+  State<_BmiCard> createState() => _BmiCardState();
+}
+
+class _BmiCardState extends State<_BmiCard> {
+  Future<Map<String, double?>?> _loadHeightWeight() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return null;
+    final doc = await FirebaseFirestore.instance.collection('users').doc(uid).get();
+    if (!doc.exists) return null;
+    final data = doc.data();
+    if (data == null) return null;
+
+    double? toDouble(Object? raw) {
+      if (raw == null) return null;
+      if (raw is num) return raw.toDouble();
+      final s = raw.toString().trim();
+      if (s.isEmpty) return null;
+      return double.tryParse(s);
+    }
+
+    return {
+      'height': toDouble(data['height']),
+      'weight': toDouble(data['weight']),
+    };
+  }
+
+  double? _computeBmi({required double? height, required double? weight}) {
+    if (height == null || weight == null) return null;
+    if (height <= 0 || weight <= 0) return null;
+
+    final meters = height > 3 ? (height / 100.0) : height;
+    if (meters <= 0) return null;
+    return weight / (meters * meters);
+  }
+
+  String _bmiLabel(double bmi) {
+    if (bmi < 18.5) return 'You are underweight';
+    if (bmi < 25) return 'You have a normal weight';
+    if (bmi < 30) return 'You are overweight';
+    return 'You are obese';
+  }
+
+  List<PieChartSectionData> _sections({required double value}) {
+    final clamped = value.clamp(0.0, 40.0);
+    final percent = (clamped / 40.0) * 100.0;
+    final rest = 100.0 - percent;
+
+    final bmiText = value.toStringAsFixed(1);
+
+    return <PieChartSectionData>[
+      PieChartSectionData(
+        color: const Color(0xFFC58BFF),
+        value: percent,
+        title: '',
+        radius: 52,
+        badgeWidget: Text(
+          bmiText,
+          style: const TextStyle(
             color: Colors.white,
-            value: 75,
-            title: '',
-            radius: 44,
-            titlePositionPercentageOffset: 0.55,
-          );
-        default:
-          throw StateError('Unexpected section');
-      }
-    });
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        badgePositionPercentageOffset: 0.62,
+      ),
+      PieChartSectionData(
+        color: const Color(0xFFEFF3FF),
+        value: rest,
+        title: '',
+        radius: 44,
+      ),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context).size;
-    final primary = Theme.of(context).colorScheme.primary;
+    const bgStart = Color(0xFF9DBBFF);
+    const bgEnd = Color(0xFF8DA9FF);
+    const buttonPink = Color(0xFFEEA4D6);
 
-    return Container(
-      height: media.width * 0.4,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            primary,
-            primary.withValues(alpha: 0.7),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(media.width * 0.075),
-      ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Image.asset(
-            'assets/img/bg_dots.png',
-            height: media.width * 0.4,
-            width: double.maxFinite,
-            fit: BoxFit.fitHeight,
-            color: Colors.white.withValues(alpha: 0.14),
-            colorBlendMode: BlendMode.srcATop,
+    return FutureBuilder<Map<String, double?>?>(
+      future: _loadHeightWeight(),
+      builder: (context, snapshot) {
+        final height = snapshot.data?['height'];
+        final weight = snapshot.data?['weight'];
+        final bmi = _computeBmi(height: height, weight: weight);
+
+        final status = (bmi == null)
+            ? 'Please fill your height and weight first'
+            : _bmiLabel(bmi);
+
+        return Container(
+          height: media.width * 0.4,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                bgStart,
+                bgEnd,
+              ],
+            ),
+            borderRadius: BorderRadius.circular(media.width * 0.075),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 25, horizontal: 25),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Image.asset(
+                'assets/img/bg_dots.png',
+                height: media.width * 0.4,
+                width: double.maxFinite,
+                fit: BoxFit.fitHeight,
+                color: Colors.white.withValues(alpha: 0.12),
+                colorBlendMode: BlendMode.srcATop,
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 25, horizontal: 25),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'BMI (Body Mass Index)',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'BMI (Body Mass Index)',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            status,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.7),
+                              fontSize: 12,
+                            ),
+                          ),
+                          SizedBox(height: media.width * 0.05),
+                          SizedBox(
+                            width: 120,
+                            height: 35,
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: buttonPink,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(horizontal: 14),
+                                textStyle: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(25),
+                                ),
+                              ),
+                              onPressed: () {
+                                context.read<NavigationController>().setIndex(3);
+                              },
+                              child: const Text('View More'),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    Text(
-                      'You have a normal weight',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.7),
-                        fontSize: 12,
-                      ),
-                    ),
-                    SizedBox(height: media.width * 0.05),
-                    SizedBox(
-                      width: 120,
-                      height: 35,
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.white.withValues(alpha: 0.22),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          textStyle: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(25),
-                          ),
-                        ),
-                        onPressed: () {},
-                        child: const Text('View More'),
-                      ),
+                    const SizedBox(width: 12),
+                    AspectRatio(
+                      aspectRatio: 1,
+                      child: (bmi == null)
+                          ? const SizedBox.shrink()
+                          : PieChart(
+                              PieChartData(
+                                pieTouchData: PieTouchData(
+                                  touchCallback: (event, response) {},
+                                ),
+                                startDegreeOffset: 250,
+                                borderData: FlBorderData(show: false),
+                                sectionsSpace: 1,
+                                centerSpaceRadius: 0,
+                                sections: _sections(value: bmi),
+                              ),
+                            ),
                     ),
                   ],
                 ),
-                AspectRatio(
-                  aspectRatio: 1,
-                  child: PieChart(
-                    PieChartData(
-                      pieTouchData: PieTouchData(
-                        touchCallback: (event, response) {},
-                      ),
-                      startDegreeOffset: 250,
-                      borderData: FlBorderData(show: false),
-                      sectionsSpace: 1,
-                      centerSpaceRadius: 0,
-                      sections: _sections(context),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -881,10 +948,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _openScheduleSheetForPlan(WorkoutPlan plan) async {
     final existing = await _scheduleRepository.getSchedule(plan.id);
+    final today = DateTime.now();
+    final todayDate = DateTime(today.year, today.month, today.day);
 
     final initialRepeat = existing?.repeat ?? 'weekly';
-    final initialDate = existing?.date == null ? null : DateTime.tryParse(existing!.date!);
-    final initialWeekdays = existing?.weekdays.toSet() ?? <int>{1, 3, 5};
+    final initialDate = existing?.date == null
+        ? todayDate
+        : DateTime.tryParse(existing!.date!);
+    final initialWeekdays = existing?.weekdays.toSet() ?? <int>{today.weekday};
     final initialTime = TimeOfDay(
       hour: existing?.hour ?? 8,
       minute: existing?.minute ?? 0,
@@ -1118,14 +1189,25 @@ class _HomeScreenState extends State<HomeScreen> {
                   builder: (context, box, _) {
                     final path = (box.get(_profileImageKeyForUid(uid)) as String?)
                         ?.trim();
-                    return HomeHeader(
-                      greeting: _greetingForNow(),
-                      displayName: _displayName(),
-                      profileImagePath:
-                          (path != null && path.isNotEmpty) ? path : null,
-                      onAvatarTap: () {
-                        HapticFeedback.lightImpact();
-                        context.read<NavigationController>().setIndex(3);
+                    final workoutBoxName = 'workout_box_$uid';
+                    return FutureBuilder<Box>(
+                      future: Hive.openBox(workoutBoxName),
+                      builder: (context, workoutSnap) {
+                        final workoutBox = workoutSnap.data;
+                        final pendingRaw = workoutBox?.get('pending_sessions_v1');
+                        final pendingCount = pendingRaw is List ? pendingRaw.length : 0;
+
+                        return HomeHeader(
+                          greeting: _greetingForNow(),
+                          displayName: _displayName(),
+                          profileImagePath:
+                              (path != null && path.isNotEmpty) ? path : null,
+                          pendingSyncCount: pendingCount,
+                          onAvatarTap: () {
+                            HapticFeedback.lightImpact();
+                            context.read<NavigationController>().setIndex(3);
+                          },
+                        );
                       },
                     );
                   },
@@ -1602,7 +1684,8 @@ class _ActivityPulse extends StatefulWidget {
   State<_ActivityPulse> createState() => _ActivityPulseState();
 }
 
-class _ActivityPulseState extends State<_ActivityPulse> {
+class _ActivityPulseState extends State<_ActivityPulse>
+    with WidgetsBindingObserver {
   final Health _health = Health();
   final AppSettingsRepository _settingsRepository = AppSettingsRepository();
   int _steps = 0;
@@ -1614,7 +1697,8 @@ class _ActivityPulseState extends State<_ActivityPulse> {
   String? _lastHealthError;
   bool _configured = false;
   HealthConnectSdkStatus? _sdkStatus;
-  bool _usingDemoData = false;
+  Timer? _autoRefreshTimer;
+  bool _refreshInFlight = false;
 
   double? _healthValueToDouble(HealthValue value) {
     if (value is NumericHealthValue) {
@@ -1626,18 +1710,20 @@ class _ActivityPulseState extends State<_ActivityPulse> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // IMPORTANT: do not request Health Connect permissions on startup.
     // On Android this often fails or gets ignored unless triggered by a user gesture.
     Future(() async {
       await _loadHealthSyncEnabled();
       if (!mounted) return;
       if (_healthSyncEnabled) {
+        _startAutoRefresh();
         await _loadHealth(requestPermissions: false);
       } else {
+        _stopAutoRefresh();
         setState(() {
-          _steps = 7342;
-          _activeCalories = 312;
-          _usingDemoData = true;
+          _steps = 0;
+          _activeCalories = 0;
           _loading = false;
         });
       }
@@ -1662,23 +1748,66 @@ class _ActivityPulseState extends State<_ActivityPulse> {
   Future<void> refreshHealth() async {
     // User explicitly asked to connect / refresh.
     await _loadHealthSyncEnabled();
-    if (!_healthSyncEnabled) return;
+    if (!_healthSyncEnabled) {
+      _stopAutoRefresh();
+      return;
+    }
+    _startAutoRefresh();
     await _loadHealth(requestPermissions: true);
+  }
+
+  void _startAutoRefresh() {
+    _autoRefreshTimer?.cancel();
+    _autoRefreshTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      _refreshHealthSilently();
+    });
+  }
+
+  void _stopAutoRefresh() {
+    _autoRefreshTimer?.cancel();
+    _autoRefreshTimer = null;
+  }
+
+  Future<void> _refreshHealthSilently() async {
+    if (!mounted || !_healthSyncEnabled || _refreshInFlight) return;
+    _refreshInFlight = true;
+    try {
+      await _loadHealth(requestPermissions: false);
+    } finally {
+      _refreshInFlight = false;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshHealthSilently();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _stopAutoRefresh();
+    super.dispose();
   }
 
   Future<void> _loadHealth({required bool requestPermissions}) async {
     final now = DateTime.now();
     final start = DateTime(now.year, now.month, now.day);
     final end = now;
+    // Samsung Health often writes daily calorie data as records that span the
+    // full day. Query until next midnight so those records are included.
+    final calorieEnd = DateTime(now.year, now.month, now.day + 1);
 
     final types = <HealthDataType>[
       HealthDataType.STEPS,
       HealthDataType.ACTIVE_ENERGY_BURNED,
+      HealthDataType.TOTAL_CALORIES_BURNED,
     ];
 
     int steps = 0;
     int activeCalories = 0;
-    bool usingDemoData = false;
 
     try {
       if (!_configured) {
@@ -1689,13 +1818,24 @@ class _ActivityPulseState extends State<_ActivityPulse> {
         }
       }
 
-      // On Android, explicitly check Health Connect availability.
-      if (Theme.of(context).platform == TargetPlatform.android) {
-        final status = await _health.getHealthConnectSdkStatus();
-        _sdkStatus = status;
-        if (kDebugMode) {
-          debugPrint('[ActivityPulse] HealthConnectSdkStatus=$status');
+      final canProceed = await _ensureHealthConnectReady(
+        requestPermissions: requestPermissions,
+      );
+      if (!canProceed) {
+        _hasHealthPermissions = false;
+        _lastRequestGranted = false;
+        if (requestPermissions && mounted && _lastHealthError != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(_lastHealthError!)),
+          );
         }
+        if (!mounted) return;
+        setState(() {
+          _steps = steps;
+          _activeCalories = activeCalories;
+          _loading = false;
+        });
+        return;
       }
 
       final permissions =
@@ -1705,46 +1845,122 @@ class _ActivityPulseState extends State<_ActivityPulse> {
           await _health.hasPermissions(types, permissions: permissions) ?? false;
 
       // Only request permissions when the user explicitly taps "Connect Health".
-      final granted = requestPermissions
+      final grantedNow = requestPermissions
           ? await _health.requestAuthorization(
               types,
               permissions: permissions,
             )
           : hasPerm;
+      final granted = grantedNow || (!requestPermissions && (_lastRequestGranted ?? false));
 
       if (kDebugMode) {
         debugPrint(
-          '[ActivityPulse] hasPermissions=$hasPerm requestPermissions=$requestPermissions granted=$granted',
+          '[ActivityPulse] hasPermissions=$hasPerm requestPermissions=$requestPermissions grantedNow=$grantedNow effectiveGranted=$granted',
         );
       }
 
-      _hasHealthPermissions = hasPerm;
+      _hasHealthPermissions = granted;
       _lastRequestGranted = granted;
       _lastHealthError = null;
 
       if (granted) {
-        final points = await _health.getHealthDataFromTypes(
-          startTime: start,
-          endTime: end,
-          types: types,
+        steps = await _health.getTotalStepsInInterval(start, end) ?? 0;
+
+        final caloriePoints = await _health.getHealthAggregateDataFromTypes(
+          types: const [
+            HealthDataType.ACTIVE_ENERGY_BURNED,
+            HealthDataType.TOTAL_CALORIES_BURNED,
+          ],
+          startDate: start,
+          endDate: calorieEnd,
         );
 
-        for (final p in points) {
-          final asDouble = _healthValueToDouble(p.value);
-          if (asDouble == null) continue;
+        double activeCaloriesSum = 0;
+        double totalCaloriesSum = 0;
+        for (final p in caloriePoints) {
+          final value = (p.value is NumericHealthValue)
+              ? (p.value as NumericHealthValue).numericValue.toDouble()
+              : double.tryParse(p.value.toString());
+          if (value == null) continue;
 
-          if (p.type == HealthDataType.STEPS) {
-            steps += asDouble.round();
-          } else if (p.type == HealthDataType.ACTIVE_ENERGY_BURNED) {
-            activeCalories += asDouble.round();
+          if (p.type == HealthDataType.ACTIVE_ENERGY_BURNED) {
+            activeCaloriesSum += value;
+          } else if (p.type == HealthDataType.TOTAL_CALORIES_BURNED) {
+            totalCaloriesSum += value;
           }
         }
+        final selectedCalories =
+            totalCaloriesSum > 0 ? totalCaloriesSum : activeCaloriesSum;
+        activeCalories = selectedCalories.round();
+
+        // Fallback: some providers/devices return 0 for aggregate APIs even when
+        // raw points exist. Sum raw points when totals are zero.
+        if (steps == 0 || activeCalories == 0) {
+          final rawPoints = await _health.getHealthDataFromTypes(
+            startTime: start,
+            endTime: calorieEnd,
+            types: const [
+              HealthDataType.STEPS,
+              HealthDataType.ACTIVE_ENERGY_BURNED,
+              HealthDataType.TOTAL_CALORIES_BURNED,
+            ],
+          );
+
+          int fallbackSteps = 0;
+          double fallbackActiveCalories = 0;
+          double fallbackTotalCalories = 0;
+          for (final p in rawPoints) {
+            final value = _healthValueToDouble(p.value);
+            if (value == null) continue;
+            if (p.type == HealthDataType.STEPS) {
+              fallbackSteps += value.round();
+            } else if (p.type == HealthDataType.ACTIVE_ENERGY_BURNED) {
+              fallbackActiveCalories += value;
+            } else if (p.type == HealthDataType.TOTAL_CALORIES_BURNED) {
+              fallbackTotalCalories += value;
+            }
+          }
+
+          if (steps == 0 && fallbackSteps > 0) {
+            steps = fallbackSteps;
+          }
+          if (activeCalories == 0) {
+            final fallbackCalories = fallbackTotalCalories > 0
+                ? fallbackTotalCalories
+                : fallbackActiveCalories;
+            if (fallbackCalories > 0) {
+              activeCalories = fallbackCalories.round();
+            }
+          }
+        }
+
+        // Final calorie fallback: some providers store energy on EXERCISE records.
+        if (activeCalories == 0) {
+          final workoutPoints = await _health.getHealthDataFromTypes(
+            startTime: start,
+            endTime: calorieEnd,
+            types: const [HealthDataType.WORKOUT],
+          );
+          int exerciseCalories = 0;
+          for (final p in workoutPoints) {
+            if (p.value is WorkoutHealthValue) {
+              exerciseCalories +=
+                  (p.value as WorkoutHealthValue).totalEnergyBurned ?? 0;
+            }
+          }
+          if (exerciseCalories > 0) {
+            activeCalories = exerciseCalories;
+          }
+        }
+
+        if (kDebugMode) {
+          debugPrint(
+            '[ActivityPulse] result steps=$steps calories=$activeCalories',
+          );
+        }
       } else {
-        // Demo fallback: if Health Connect refuses permissions on the device,
-        // keep the UI usable by showing plausible values.
-        usingDemoData = true;
-        steps = 7342;
-        activeCalories = 312;
+        steps = 0;
+        activeCalories = 0;
       }
     } catch (e, st) {
       if (kDebugMode) {
@@ -1752,9 +1968,8 @@ class _ActivityPulseState extends State<_ActivityPulse> {
         debugPrint('$st');
       }
       // Don’t surface noisy errors in the UI; use demo data instead.
-      usingDemoData = true;
-      steps = 7342;
-      activeCalories = 312;
+      // Keep last known values (or zero) if Health Connect read fails.
+      _lastHealthError = e.toString();
       _configured = false;
     }
 
@@ -1762,9 +1977,44 @@ class _ActivityPulseState extends State<_ActivityPulse> {
     setState(() {
       _steps = steps;
       _activeCalories = activeCalories;
-      _usingDemoData = usingDemoData;
       _loading = false;
     });
+  }
+
+  Future<bool> _ensureHealthConnectReady({
+    required bool requestPermissions,
+  }) async {
+    if (kIsWeb || Theme.of(context).platform != TargetPlatform.android) {
+      _sdkStatus = null;
+      return true;
+    }
+
+    final status = await _health.getHealthConnectSdkStatus();
+    _sdkStatus = status;
+    if (kDebugMode) {
+      debugPrint('[ActivityPulse] HealthConnectSdkStatus=$status');
+    }
+
+    if (status == HealthConnectSdkStatus.sdkAvailable) {
+      _lastHealthError = null;
+      return true;
+    }
+
+    if (status == HealthConnectSdkStatus.sdkUnavailableProviderUpdateRequired) {
+      _lastHealthError =
+          'Health Connect needs an update. Please update it and try again.';
+      if (requestPermissions) {
+        await _health.installHealthConnect();
+      }
+      return false;
+    }
+
+    _lastHealthError =
+        'Health Connect is not available on this device. Install it and try again.';
+    if (requestPermissions) {
+      await _health.installHealthConnect();
+    }
+    return false;
   }
 
   bool _isSameDay(DateTime a, DateTime b) {
@@ -1797,6 +2047,13 @@ class _ActivityPulseState extends State<_ActivityPulse> {
       if (idxFromEnd > 1 && idxFromEnd % 3 == 1) buffer.write(',');
     }
     return buffer.toString();
+  }
+
+  String _healthConnectionLabel() {
+    if (!_healthSyncEnabled) return 'Health Sync disabled';
+    final connected =
+        (_hasHealthPermissions ?? false) || (_lastRequestGranted ?? false);
+    return connected ? 'Health Connected' : 'Connect Health';
   }
 
   @override
@@ -1911,7 +2168,7 @@ class _ActivityPulseState extends State<_ActivityPulse> {
                   icon: Icons.local_fire_department,
                   color: green,
                   value: '${_formatInt(_activeCalories)} kcal',
-                  label: 'Active calories',
+                  label: 'Calories burned',
                 ),
                 const SizedBox(height: 12),
                 _PulseLegendRow(
@@ -1932,7 +2189,7 @@ class _ActivityPulseState extends State<_ActivityPulse> {
                       await refreshHealth();
                     },
                     child: Text(
-                      _healthSyncEnabled ? 'Connect Health' : 'Health Sync disabled',
+                      _healthConnectionLabel(),
                     ),
                   ),
                 ),
@@ -2259,6 +2516,7 @@ class _WeeklyStrip extends StatelessWidget {
         separatorBuilder: (_, __) => const SizedBox(width: 10),
         itemBuilder: (context, index) {
           final date = days[index];
+          final isToday = _isSameDay(date, now);
           final isSelected = _isSameDay(date, selectedDate);
           final hasWorkout = heatMap.entries
               .any((e) => _isSameDay(e.key, date) && e.value > 0);
@@ -2299,12 +2557,12 @@ class _WeeklyStrip extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   _Dot(
-                    color: hasWorkout
+                    color: isToday
                         ? Colors.green
                         : isScheduled
                             ? const Color(0xFF9E9E9E)
                             : Colors.transparent,
-                    hollow: isScheduled && !hasWorkout,
+                    hollow: !isToday && isScheduled,
                   ),
                 ],
               ),

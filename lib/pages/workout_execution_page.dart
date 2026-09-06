@@ -83,7 +83,7 @@ class _WorkoutExecutionPageState extends State<WorkoutExecutionPage> {
 
         return Scaffold(
           appBar: AppBar(
-            title: Text('Session - ${widget.workoutName}'),
+            title: const Text('Session'),
             actions: [
               TextButton(
                 onPressed: () {

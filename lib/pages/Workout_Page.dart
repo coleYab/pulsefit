@@ -666,7 +666,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(widget.workoutName),
+            title: const SizedBox.shrink(),
             actions: [
               IconButton(
                 icon: const Icon(Icons.menu_book_outlined),

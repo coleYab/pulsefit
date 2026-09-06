@@ -5,6 +5,7 @@ import 'package:gym_app/services/notification_service.dart';
 import 'package:gym_app/pages/profile_page.dart';
 import 'package:gym_app/services/sync_service.dart';
 import 'package:hive/hive.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 class RemindersPage extends StatefulWidget {
   const RemindersPage({super.key});
@@ -232,11 +233,40 @@ class _RemindersPageState extends State<RemindersPage> {
       await NotificationService().cancel(2);
     }
 
+    final pending = await NotificationService().pendingRequests();
+    debugPrint('RemindersPage: pending notifications=${pending.length}');
+    for (final p in pending.take(8)) {
+      debugPrint('RemindersPage: pending id=${p.id} title=${p.title} body=${p.body}');
+    }
+
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Reminders updated')),
+        SnackBar(content: Text('Reminders updated (${pending.length} scheduled)')),
       );
     }
+  }
+
+  Future<void> _testNotification() async {
+    await NotificationService().init();
+    final now = tz.TZDateTime.now(tz.local);
+    final when = now.add(const Duration(seconds: 10));
+    await NotificationService().scheduleOneTimeNotification(
+      id: 999001,
+      dateTime: when,
+      title: 'PulseFit test',
+      body: 'If you see this, reminders work.',
+      payload: '/notifications',
+    );
+
+    final pending = await NotificationService().pendingRequests();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Test scheduled for ${TimeOfDay.fromDateTime(when).format(context)} (pending: ${pending.length})',
+        ),
+      ),
+    );
   }
 
   @override
@@ -378,6 +408,15 @@ class _RemindersPageState extends State<RemindersPage> {
                     onTap: () => _pickTime(isWorkout: false),
                   ),
                   const Spacer(),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _testNotification,
+                      icon: const Icon(Icons.notifications_active_outlined),
+                      label: const Text('Test notification (10 sec)'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(

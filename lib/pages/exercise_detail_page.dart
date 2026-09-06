@@ -18,8 +18,6 @@ class _ExerciseGifUrlCache {
 
   static Future<String> getOrFetch({
     required Exercise exercise,
-    required String apiKey,
-    required String host,
     int resolution = 180,
   }) {
     final id = exercise.id;
@@ -32,9 +30,6 @@ class _ExerciseGifUrlCache {
     if (inflight != null) return inflight;
 
     final future = Future<String>(() {
-      if (apiKey.trim().isEmpty) {
-        throw StateError('RAPIDAPI_KEY is not set');
-      }
       // We intentionally keep this as a single resolved URL per exercise.
       // CachedNetworkImage will handle the actual network fetch + disk cache.
       return exercise.rapidApiImageUrl(resolution: resolution);
@@ -223,12 +218,8 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
   }
 
   Future<String> _createGifFuture() {
-    final apiKey = dotenv.env['RAPIDAPI_KEY'] ?? '';
-    final host = dotenv.env['RAPIDAPI_HOST'] ?? 'exercisedb.p.rapidapi.com';
     return _ExerciseGifUrlCache.getOrFetch(
       exercise: widget.exercise,
-      apiKey: apiKey,
-      host: host,
       resolution: 360,
     );
   }
