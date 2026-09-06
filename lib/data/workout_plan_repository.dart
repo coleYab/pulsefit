@@ -1,5 +1,6 @@
 import 'package:gym_app/data/workout_plan.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:gym_app/services/sync_service.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -16,6 +17,13 @@ class WorkoutPlanRepository {
 
   Future<Box> _openBox() => Hive.openBox(_scopedBoxName());
 
+  Future<Box> openBox() => _openBox();
+
+  Future<ValueListenable<Box>> plansListenable() async {
+    final box = await _openBox();
+    return box.listenable(keys: const <String>[_keyPlans]);
+  }
+
   WorkoutPlan _normalizePlan(WorkoutPlan plan) {
     String norm(String s) => s.trim().toLowerCase();
 
@@ -23,9 +31,12 @@ class WorkoutPlanRepository {
     final normalizedExercises = <PlanExercise>[];
     for (final ex in plan.exercises) {
       final id = norm(ex.exerciseId);
-      if (id.isEmpty) continue;
-      if (seen.contains(id)) continue;
-      seen.add(id);
+      final name = norm(ex.exerciseName);
+
+      final key = id.isNotEmpty ? 'id:$id' : (name.isNotEmpty ? 'name:$name' : '');
+      if (key.isEmpty) continue;
+      if (seen.contains(key)) continue;
+      seen.add(key);
       normalizedExercises.add(ex);
     }
 
@@ -38,6 +49,29 @@ class WorkoutPlanRepository {
       name: plan.name,
       exercises: normalizedExercises,
     );
+  }
+
+  List<WorkoutPlan> decodePlansFromBox(Box box) {
+    final raw = box.get(_keyPlans);
+    if (raw is! List) return const <WorkoutPlan>[];
+    try {
+      final parsed = raw
+          .cast<Map>()
+          .map((e) => WorkoutPlan.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      return parsed.map(_normalizePlan).toList();
+    } catch (_) {
+      return const <WorkoutPlan>[];
+    }
+  }
+
+  Future<WorkoutPlan?> getPlanById(String id) async {
+    final plans = await loadPlans();
+    try {
+      return plans.firstWhere((p) => p.id == id);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<List<WorkoutPlan>> loadPlans() async {

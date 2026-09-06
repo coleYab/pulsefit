@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:gym_app/data/app_settings_repository.dart';
 
 class ThemeController extends ChangeNotifier {
-  static const String _boxName = 'settings_box';
-  static const String _keyThemeMode = 'theme_mode';
+  final AppSettingsRepository _settingsRepository = AppSettingsRepository();
 
   ThemeMode _themeMode = ThemeMode.light;
 
@@ -12,13 +11,7 @@ class ThemeController extends ChangeNotifier {
   bool get isDark => _themeMode == ThemeMode.dark;
 
   Future<void> load() async {
-    final box = await Hive.openBox(_boxName);
-    final raw = box.get(_keyThemeMode);
-    if (raw == 'dark') {
-      _themeMode = ThemeMode.dark;
-    } else {
-      _themeMode = ThemeMode.light;
-    }
+    _themeMode = await _settingsRepository.getThemeMode();
     notifyListeners();
   }
 
@@ -26,8 +19,7 @@ class ThemeController extends ChangeNotifier {
     _themeMode = mode;
     notifyListeners();
 
-    final box = await Hive.openBox(_boxName);
-    await box.put(_keyThemeMode, mode == ThemeMode.light ? 'light' : 'dark');
+    await _settingsRepository.setThemeMode(mode);
   }
 
   Future<void> toggle() async {

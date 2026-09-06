@@ -85,6 +85,18 @@ class WorkoutData extends ChangeNotifier {
       );
     }
 
+    bool changedSessions = false;
+    for (int i = 0; i < sessionHistory.length; i++) {
+      final session = sessionHistory[i];
+      final id = (session['id'] as String?)?.trim() ?? '';
+      if (id.isNotEmpty) continue;
+      session['id'] = '${DateTime.now().microsecondsSinceEpoch}_$i';
+      changedSessions = true;
+    }
+    if (changedSessions) {
+      _saveSessions();
+    }
+
     _migrateSessionHistoryV2();
   }
 
@@ -129,9 +141,9 @@ class WorkoutData extends ChangeNotifier {
 
   String _inferBenchmarkType(String name) {
     final lower = name.toLowerCase();
-    if (lower.contains('bench press')) return 'benchPress';
-    if (lower.contains('deadlift')) return 'deadlift';
+    if (lower.contains('bench')) return 'benchpress';
     if (lower.contains('squat')) return 'squat';
+    if (lower.contains('deadlift')) return 'deadlift';
     return 'none';
   }
 
@@ -188,6 +200,23 @@ class WorkoutData extends ChangeNotifier {
     _box.put('sessions', sessionHistory);
   }
 
+  bool isWorkoutCompletedOnDate(String workoutName, DateTime date) {
+    final key = _formatDate(date);
+    final list = completedWorkoutsPerDay[key];
+    if (list == null) return false;
+    return list.contains(workoutName);
+  }
+
+  void _markWorkoutCompletedForDate(String workoutName, DateTime date) {
+    final key = _formatDate(date);
+    final completed = completedWorkoutsPerDay[key] ?? <String>[];
+    if (!completed.contains(workoutName)) {
+      completed.add(workoutName);
+      completedWorkoutsPerDay[key] = completed;
+      _saveHistory();
+    }
+  }
+
   List<Workout> getWorkoutList() {
     return workoutList;
   }
@@ -200,6 +229,17 @@ class WorkoutData extends ChangeNotifier {
 
   void addWorkout(String name) {
     workoutList.add(Workout(name: name, exercises: []));
+    _saveWorkouts();
+    notifyListeners();
+  }
+
+  void upsertWorkoutFromPlan(String workoutName, List<Exercise> exercises) {
+    final idx = workoutList.indexWhere((w) => w.name == workoutName);
+    if (idx == -1) {
+      workoutList.add(Workout(name: workoutName, exercises: exercises));
+    } else {
+      workoutList[idx] = Workout(name: workoutName, exercises: exercises);
+    }
     _saveWorkouts();
     notifyListeners();
   }
@@ -270,6 +310,8 @@ class WorkoutData extends ChangeNotifier {
   }) {
     final workout = getRelevantWorkout(workoutName);
 
+    final effectiveDate = sessionDate ?? DateTime.now();
+
     double totalVolume = 0;
     int completedExercises = 0;
 
@@ -279,6 +321,9 @@ class WorkoutData extends ChangeNotifier {
       final weight = double.tryParse(exercise.weight);
       final reps = int.tryParse(exercise.reps);
       final sets = int.tryParse(exercise.sets);
+
+      final benchmarkType = _inferBenchmarkType(exercise.name);
+      final targetMuscle = _inferTargetMuscle(exercise.name, benchmarkType);
 
       if (exercise.isCompleted) {
         completedExercises++;
@@ -291,6 +336,8 @@ class WorkoutData extends ChangeNotifier {
       exerciseSnapshots.add({
         'id': exercise.id,
         'name': exercise.name,
+        'benchmarkType': benchmarkType,
+        'targetMuscle': targetMuscle,
         'weight': exercise.weight,
         'reps': exercise.reps,
         'sets': exercise.sets,
@@ -301,7 +348,8 @@ class WorkoutData extends ChangeNotifier {
     }
 
     final entry = <String, dynamic>{
-      'date': (sessionDate ?? DateTime.now()).toIso8601String(),
+      'id': '${DateTime.now().microsecondsSinceEpoch}_${workoutName.hashCode}',
+      'date': effectiveDate.toIso8601String(),
       'workoutName': workoutName,
       'durationSeconds': durationSeconds,
       'totalVolume': totalVolume,
@@ -312,11 +360,13 @@ class WorkoutData extends ChangeNotifier {
 
     sessionHistory.add(entry);
     _saveSessions();
+
+    _markWorkoutCompletedForDate(workoutName, effectiveDate);
     notifyListeners();
 
     try {
-      // Best-effort: fire-and-forget sync.
-      SyncService().initialSync();
+      // Best-effort: fire-and-forget sync of the newly created session.
+      SyncService().pushSession(entry);
     } catch (_) {
       // ignore sync errors
     }
@@ -433,6 +483,39 @@ class WorkoutData extends ChangeNotifier {
 
   String _formatDate(DateTime date) {
     return '${date.year}-${date.month}-${date.day}';
+  }
+
+  Map<String, dynamic>? latestSessionForWorkoutOnDate(
+    String workoutName,
+    DateTime date,
+  ) {
+    final key = _formatDate(date);
+
+    Map<String, dynamic>? best;
+    DateTime? bestDt;
+
+    for (final item in sessionHistory) {
+      final name = (item['workoutName'] as String?)?.trim() ?? '';
+      if (name != workoutName) continue;
+
+      final rawDate = (item['date'] as String?)?.trim() ?? '';
+      final dt = DateTime.tryParse(rawDate);
+      if (dt == null) continue;
+      if (_formatDate(dt) != key) continue;
+
+      if (best == null) {
+        best = item;
+        bestDt = dt;
+        continue;
+      }
+
+      if (bestDt == null || dt.isAfter(bestDt)) {
+        best = item;
+        bestDt = dt;
+      }
+    }
+
+    return best;
   }
 
   Map<DateTime, int> getHeatMapData() {

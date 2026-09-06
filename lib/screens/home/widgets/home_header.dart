@@ -1,0 +1,139 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+import 'package:gym_app/core/navigation/navigation_controller.dart';
+import 'package:provider/provider.dart';
+
+class HomeHeader extends StatelessWidget {
+  final String greeting;
+  final String displayName;
+  final String? profileImagePath;
+  final VoidCallback? onAvatarTap;
+
+  const HomeHeader({
+    super.key,
+    required this.greeting,
+    required this.displayName,
+    this.profileImagePath,
+    this.onAvatarTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isLight = theme.brightness == Brightness.light;
+    final greetingColor = isLight
+        ? theme.colorScheme.onSurface.withValues(alpha: 0.65)
+        : const Color(0xFF9E9E9E);
+    final nameColor = isLight ? theme.colorScheme.onSurface : Colors.white;
+
+    final path = (profileImagePath ?? '').trim();
+    final hasImage = path.isNotEmpty && File(path).existsSync();
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0, end: 1),
+                  duration: const Duration(milliseconds: 420),
+                  curve: Curves.easeOut,
+                  builder: (context, t, child) {
+                    return Opacity(
+                      opacity: t,
+                      child: Transform.translate(
+                        offset: Offset(0, 10 * (1 - t)),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: Text(
+                    '$greeting,',
+                    style: TextStyle(
+                      color: greetingColor,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0, end: 1),
+                  duration: const Duration(milliseconds: 520),
+                  curve: Curves.easeOut,
+                  builder: (context, t, child) {
+                    return Opacity(
+                      opacity: t,
+                      child: Transform.translate(
+                        offset: Offset(0, 12 * (1 - t)),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: Text(
+                    displayName,
+                    style: TextStyle(
+                      color: nameColor,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: isLight ? -0.6 : null,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            icon: Icon(
+              Icons.notifications_outlined,
+              color: isLight
+                  ? theme.colorScheme.onSurface.withValues(alpha: 0.9)
+                  : Colors.white,
+            ),
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              context.push('/notifications');
+            },
+          ),
+          const SizedBox(width: 6),
+          GestureDetector(
+            onTap: () {
+              HapticFeedback.lightImpact();
+              if (onAvatarTap != null) {
+                onAvatarTap!();
+                return;
+              }
+              context.read<NavigationController>().setIndex(3);
+            },
+            child: CircleAvatar(
+              radius: 20,
+              backgroundColor: isLight
+                  ? theme.colorScheme.surfaceContainerHighest
+                  : const Color(0xFF2C2C2E),
+              backgroundImage: hasImage ? FileImage(File(path)) : null,
+              child: hasImage
+                  ? null
+                  : Text(
+                      displayName.isNotEmpty
+                          ? displayName[0].toUpperCase()
+                          : 'A',
+                      style: TextStyle(
+                        color: isLight
+                            ? theme.colorScheme.onSurface
+                            : Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

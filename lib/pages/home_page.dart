@@ -3,17 +3,17 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:gym_app/data/exercise_model.dart';
 import 'package:gym_app/data/exercise_repository.dart';
+import 'package:gym_app/data/workout_data.dart';
 import 'package:gym_app/data/workout_plan.dart';
 import 'package:gym_app/data/workout_plan_repository.dart';
-import 'package:gym_app/data/workout_data.dart';
-import 'package:gym_app/pages/workout_page.dart';
+import 'package:gym_app/models/exercise.dart' as workout_models;
 import 'package:gym_app/pages/analytics_page.dart';
-import 'package:gym_app/pages/exercise_detail_page.dart';
-import 'package:gym_app/pages/profile_page.dart';
 import 'package:gym_app/pages/programs_page.dart';
+import 'package:gym_app/pages/profile_page.dart';
 import 'package:gym_app/pages/reminders_page.dart';
+import 'package:gym_app/pages/workout_page.dart';
+import 'package:gym_app/pages/exercise_detail_page.dart';
 import 'package:gym_app/pages/plan_builder_page.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
 
 class HomePage extends StatefulWidget {
@@ -361,22 +361,28 @@ class _HomePageState extends State<HomePage> {
     final workoutData = context.read<WorkoutData>();
     final workoutName = plan.name;
 
-    // Ensure a corresponding workout exists in WorkoutData
-    if (!workoutData.getWorkoutList().any((w) => w.name == workoutName)) {
-      workoutData.addWorkout(workoutName);
-      final selected = allExercises
-          .where((e) => plan.exerciseIds.contains(e.id))
-          .toList();
-      for (final ex in selected) {
-        workoutData.addExercise(
-          workoutName,
-          ex.displayName,
-          '',
-          '',
-          '',
-        );
-      }
+    final selectedById = {
+      for (final e in allExercises) e.id: e,
+    };
+    final exercises = <workout_models.Exercise>[];
+    for (final planEx in plan.exercises) {
+      final ex = selectedById[planEx.exerciseId];
+      exercises.add(
+        workout_models.Exercise(
+          id: planEx.exerciseId.trim().isNotEmpty
+              ? planEx.exerciseId.trim()
+              : '${workoutName}_${planEx.exerciseName}',
+          name: ex?.displayName ?? planEx.exerciseName,
+          weight: planEx.weight?.toString() ?? '',
+          reps: planEx.reps?.toString() ?? '',
+          sets: planEx.sets?.toString() ?? '',
+          distanceKm: planEx.distanceKm?.toString() ?? '',
+          durationMinutes: planEx.durationMinutes?.toString() ?? '',
+          isCompleted: false,
+        ),
+      );
     }
+    workoutData.upsertWorkoutFromPlan(workoutName, exercises);
 
     gotoWorkoutPage(workoutName);
   }

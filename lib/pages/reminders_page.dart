@@ -214,6 +214,7 @@ class _RemindersPageState extends State<RemindersPage> {
             time: t,
             title: 'Workout reminder',
             body: _workoutBody(),
+            payload: '/notifications',
           );
         }
       }
@@ -225,6 +226,7 @@ class _RemindersPageState extends State<RemindersPage> {
         time: _hydrationTime,
         title: 'Hydration reminder',
         body: _hydrationBody(),
+        payload: '/notifications',
       );
     } else {
       await NotificationService().cancel(2);

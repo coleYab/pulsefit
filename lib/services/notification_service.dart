@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:gym_app/data/app_settings_repository.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -14,7 +16,20 @@ class NotificationService {
 
   bool _initialized = false;
 
-  Future<void> init() async {
+  void Function(String? payload)? _onNotificationTap;
+
+  final AppSettingsRepository _settingsRepository = AppSettingsRepository();
+
+  Future<bool> popupsEnabled() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return true;
+    return _settingsRepository.getPopupNotificationsEnabled();
+  }
+
+  Future<void> init({void Function(String? payload)? onNotificationTap}) async {
+    if (onNotificationTap != null) {
+      _onNotificationTap = onNotificationTap;
+    }
     if (_initialized) return;
 
     const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
@@ -22,7 +37,16 @@ class NotificationService {
       android: androidInit,
     );
 
-    await _flutterLocalNotificationsPlugin.initialize(initializationSettings);
+    await _flutterLocalNotificationsPlugin.initialize(
+      initializationSettings,
+      onDidReceiveNotificationResponse: (response) {
+        try {
+          _onNotificationTap?.call(response.payload);
+        } catch (_) {
+          // ignore
+        }
+      },
+    );
 
     tz.initializeTimeZones();
     _initialized = true;
@@ -33,7 +57,9 @@ class NotificationService {
     required tz.TZDateTime dateTime,
     required String title,
     required String body,
+    String? payload,
   }) async {
+    if (!await popupsEnabled()) return;
     final androidDetails = AndroidNotificationDetails(
       'one_time_channel',
       'One-time reminders',
@@ -50,6 +76,7 @@ class NotificationService {
       body,
       dateTime,
       details,
+      payload: payload,
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       uiLocalNotificationDateInterpretation:
           UILocalNotificationDateInterpretation.absoluteTime,
@@ -61,7 +88,9 @@ class NotificationService {
     required TimeOfDay time,
     required String title,
     required String body,
+    String? payload,
   }) async {
+    if (!await popupsEnabled()) return;
     final androidDetails = AndroidNotificationDetails(
       'daily_channel',
       'Daily reminders',
@@ -92,6 +121,7 @@ class NotificationService {
       body,
       scheduled,
       details,
+      payload: payload,
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       matchDateTimeComponents: DateTimeComponents.time,
       uiLocalNotificationDateInterpretation:
@@ -105,7 +135,9 @@ class NotificationService {
     required TimeOfDay time,
     required String title,
     required String body,
+    String? payload,
   }) async {
+    if (!await popupsEnabled()) return;
     final androidDetails = AndroidNotificationDetails(
       'weekly_channel',
       'Weekly reminders',
@@ -141,6 +173,7 @@ class NotificationService {
       body,
       scheduled,
       details,
+      payload: payload,
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
       uiLocalNotificationDateInterpretation:
@@ -150,5 +183,9 @@ class NotificationService {
 
   Future<void> cancel(int id) async {
     await _flutterLocalNotificationsPlugin.cancel(id);
+  }
+
+  Future<void> cancelAll() async {
+    await _flutterLocalNotificationsPlugin.cancelAll();
   }
 }

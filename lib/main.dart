@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:gym_app/core/router/app_router.dart';
 import 'package:gym_app/core/navigation/navigation_controller.dart';
 import 'package:gym_app/core/theme/theme_controller.dart';
+import 'package:gym_app/data/plan_schedule_repository.dart';
 import 'package:gym_app/services/hive_service.dart';
 import 'package:gym_app/services/notification_service.dart';
 import 'package:provider/provider.dart';
@@ -35,7 +36,13 @@ Future<void> main() async {
   final themeController = ThemeController();
   await themeController.load();
 
-  await NotificationService().init();
+  await NotificationService().init(
+    onNotificationTap: (payload) {
+      appRouter.go(payload?.trim().isNotEmpty == true
+          ? payload!.trim()
+          : '/notifications');
+    },
+  );
 
   runApp(
     MultiProvider(
@@ -67,9 +74,22 @@ class MyApp extends StatelessWidget {
     const slate200 = Color(0xFFE2E8F0);
     const slate100 = Color(0xFFF1F5F9);
 
-    return MaterialApp.router(
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
+    return _AppLifecycleReminderGate(
+      child: MaterialApp.router(
+        debugShowCheckedModeBanner: false,
+        builder: (context, child) {
+          return GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: () {
+              final current = FocusManager.instance.primaryFocus;
+              if (current != null && !current.hasPrimaryFocus) {
+                current.unfocus();
+              }
+            },
+            child: child ?? const SizedBox.shrink(),
+          );
+        },
+        theme: ThemeData(
         brightness: Brightness.light,
         scaffoldBackgroundColor: slate50,
         cardColor: Colors.white,
@@ -269,6 +289,57 @@ class MyApp extends StatelessWidget {
       ),
       themeMode: themeController.themeMode,
       routerConfig: appRouter,
+      ),
     );
   }
+}
+
+class _AppLifecycleReminderGate extends StatefulWidget {
+  final Widget child;
+
+  const _AppLifecycleReminderGate({required this.child});
+
+  @override
+  State<_AppLifecycleReminderGate> createState() =>
+      _AppLifecycleReminderGateState();
+}
+
+class _AppLifecycleReminderGateState extends State<_AppLifecycleReminderGate>
+    with WidgetsBindingObserver {
+  final PlanScheduleRepository _repo = PlanScheduleRepository();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    Future(() async {
+      try {
+        await _repo.cancelExactFollowUpsOnAppOpen();
+      } catch (_) {
+        // ignore
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      Future(() async {
+        try {
+          await _repo.cancelExactFollowUpsOnAppOpen();
+        } catch (_) {
+          // ignore
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

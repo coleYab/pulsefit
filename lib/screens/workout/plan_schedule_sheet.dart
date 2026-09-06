@@ -45,6 +45,13 @@ class _PlanScheduleSheetState extends State<PlanScheduleSheet> {
   late int _reminderMinutesBefore;
   bool _saving = false;
 
+  Future<void> _closeSheet() async {
+    final didPop = await Navigator.of(context).maybePop();
+    if (didPop) return;
+    if (!mounted) return;
+    Navigator.of(context, rootNavigator: true).pop();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -190,7 +197,7 @@ class _PlanScheduleSheetState extends State<PlanScheduleSheet> {
         reminderMinutesBefore: _reminderMinutesBefore,
       );
       if (!mounted) return;
-      Navigator.of(context).pop();
+      await _closeSheet();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Schedule saved.')),
       );
@@ -219,7 +226,7 @@ class _PlanScheduleSheetState extends State<PlanScheduleSheet> {
     try {
       await remove();
       if (!mounted) return;
-      Navigator.of(context).pop();
+      await _closeSheet();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Schedule removed.')),
       );
@@ -535,16 +542,6 @@ class _PlanScheduleSheetState extends State<PlanScheduleSheet> {
                   : const Text('Save schedule'),
             ),
           ),
-          if (widget.onRemove != null) ...[
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton(
-                onPressed: _saving ? null : _remove,
-                child: const Text('Remove schedule'),
-              ),
-            ),
-          ],
         ],
       ),
     );

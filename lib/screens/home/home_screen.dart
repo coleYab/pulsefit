@@ -3,23 +3,167 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
+import 'package:gym_app/data/app_settings_repository.dart';
 import 'package:gym_app/core/navigation/navigation_controller.dart';
 import 'package:gym_app/data/plan_schedule.dart';
 import 'package:gym_app/data/plan_schedule_repository.dart';
 import 'package:gym_app/data/workout_data.dart';
 import 'package:gym_app/data/workout_plan.dart';
 import 'package:gym_app/data/workout_plan_repository.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:gym_app/pages/workout_page.dart';
+import 'package:gym_app/pages/session_summary_page.dart';
 import 'package:gym_app/screens/workout/plan_schedule_sheet.dart';
 import 'package:health/health.dart';
 import 'package:provider/provider.dart';
+import 'package:gym_app/models/exercise.dart' as workout_models;
+
+import 'widgets/daily_activity_section.dart';
+import 'widgets/home_header.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _BmiCard extends StatelessWidget {
+  const _BmiCard();
+
+  List<PieChartSectionData> _sections(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    return List<PieChartSectionData>.generate(2, (i) {
+      switch (i) {
+        case 0:
+          return PieChartSectionData(
+            color: primary.withValues(alpha: 0.85),
+            value: 33,
+            title: '',
+            radius: 52,
+            titlePositionPercentageOffset: 0.55,
+            badgeWidget: const Text(
+              '20.1',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            badgePositionPercentageOffset: 0.0,
+          );
+        case 1:
+          return PieChartSectionData(
+            color: Colors.white,
+            value: 75,
+            title: '',
+            radius: 44,
+            titlePositionPercentageOffset: 0.55,
+          );
+        default:
+          throw StateError('Unexpected section');
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context).size;
+    final primary = Theme.of(context).colorScheme.primary;
+
+    return Container(
+      height: media.width * 0.4,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            primary,
+            primary.withValues(alpha: 0.7),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(media.width * 0.075),
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Image.asset(
+            'assets/img/bg_dots.png',
+            height: media.width * 0.4,
+            width: double.maxFinite,
+            fit: BoxFit.fitHeight,
+            color: Colors.white.withValues(alpha: 0.14),
+            colorBlendMode: BlendMode.srcATop,
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 25, horizontal: 25),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'BMI (Body Mass Index)',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      'You have a normal weight',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.7),
+                        fontSize: 12,
+                      ),
+                    ),
+                    SizedBox(height: media.width * 0.05),
+                    SizedBox(
+                      width: 120,
+                      height: 35,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.white.withValues(alpha: 0.22),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          textStyle: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(25),
+                          ),
+                        ),
+                        onPressed: () {},
+                        child: const Text('View More'),
+                      ),
+                    ),
+                  ],
+                ),
+                AspectRatio(
+                  aspectRatio: 1,
+                  child: PieChart(
+                    PieChartData(
+                      pieTouchData: PieTouchData(
+                        touchCallback: (event, response) {},
+                      ),
+                      startDegreeOffset: 250,
+                      borderData: FlBorderData(show: false),
+                      sectionsSpace: 1,
+                      centerSpaceRadius: 0,
+                      sections: _sections(context),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _ActivityProgressCard extends StatefulWidget {
@@ -514,15 +658,21 @@ class _ActivityProgressCardState extends State<_ActivityProgressCard> {
 class _HeroScheduledList extends StatelessWidget {
   final String subtitle;
   final List<_ScheduledPlanForWeekday> items;
+  final WorkoutData workoutData;
+  final DateTime selectedDate;
   final void Function(WorkoutPlan plan) onSchedule;
   final void Function(WorkoutPlan plan) onStart;
+  final void Function(WorkoutPlan plan) onReview;
 
   const _HeroScheduledList({
     super.key,
     required this.subtitle,
     required this.items,
+    required this.workoutData,
+    required this.selectedDate,
     required this.onSchedule,
     required this.onStart,
+    required this.onReview,
   });
 
   @override
@@ -533,8 +683,11 @@ class _HeroScheduledList extends StatelessWidget {
           _HeroScheduledSingle(
             subtitle: subtitle,
             item: item,
+            workoutData: workoutData,
+            selectedDate: selectedDate,
             onSchedule: () => onSchedule(item.plan),
             onStart: () => onStart(item.plan),
+            onReview: () => onReview(item.plan),
           ),
           const SizedBox(height: 12),
         ],
@@ -546,15 +699,21 @@ class _HeroScheduledList extends StatelessWidget {
 class _HeroScheduledSingle extends StatelessWidget {
   final String subtitle;
   final _ScheduledPlanForWeekday item;
+  final WorkoutData workoutData;
+  final DateTime selectedDate;
   final VoidCallback onSchedule;
   final VoidCallback onStart;
+  final VoidCallback onReview;
 
   const _HeroScheduledSingle({
     super.key,
     required this.subtitle,
     required this.item,
+    required this.workoutData,
+    required this.selectedDate,
     required this.onSchedule,
     required this.onStart,
+    required this.onReview,
   });
 
   @override
@@ -564,6 +723,10 @@ class _HeroScheduledSingle extends StatelessWidget {
       minute: item.schedule.minute,
     ).format(context);
     final accent = Theme.of(context).colorScheme.primary;
+    final completed = workoutData.isWorkoutCompletedOnDate(
+      item.plan.name,
+      selectedDate,
+    );
 
     return Container(
       width: double.infinity,
@@ -599,6 +762,25 @@ class _HeroScheduledSingle extends StatelessWidget {
                   ),
                 ),
               ),
+              if (completed) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF34D399).withAlpha(28),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text(
+                    'Completed',
+                    style: TextStyle(
+                      color: Color(0xFF34D399),
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 8),
@@ -618,6 +800,14 @@ class _HeroScheduledSingle extends StatelessWidget {
               fontSize: 13,
             ),
           ),
+          const SizedBox(height: 6),
+          Text(
+            '${item.plan.uniqueExerciseCount} exercises',
+            style: const TextStyle(
+              color: Color(0xFF9E9E9E),
+              fontSize: 13,
+            ),
+          ),
           const SizedBox(height: 14),
           Row(
             children: [
@@ -630,8 +820,8 @@ class _HeroScheduledSingle extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: ElevatedButton(
-                  onPressed: onStart,
-                  child: const Text('Start'),
+                  onPressed: completed ? onReview : onStart,
+                  child: Text(completed ? 'Review' : 'Start'),
                 ),
               ),
             ],
@@ -645,15 +835,45 @@ class _HeroScheduledSingle extends StatelessWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final WorkoutPlanRepository _planRepository = WorkoutPlanRepository();
   final PlanScheduleRepository _scheduleRepository = PlanScheduleRepository();
-  Future<List<WorkoutPlan>>? _plansFuture;
-  Future<Map<String, PlanSchedule>>? _schedulesFuture;
+  Future<ValueListenable<Box>>? _plansListenableFuture;
+  Future<ValueListenable<Box>>? _schedulesListenableFuture;
   late DateTime _selectedDate;
+
+  static const String _settingsBoxName = 'settings_box';
+  String _profileImageKeyForUid(String uid) => 'profile_image_path_$uid';
+
+  void _reviewPlanFromHome(
+    WorkoutPlan plan, {
+    required WorkoutData workoutData,
+    required DateTime date,
+  }) {
+    final session = workoutData.latestSessionForWorkoutOnDate(plan.name, date);
+    if (session == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No session found to review.')),
+      );
+      return;
+    }
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SessionSummaryPage(
+          workoutName: session['workoutName'] as String? ?? plan.name,
+          durationSeconds: (session['durationSeconds'] as num?)?.toInt() ?? 0,
+          totalVolume: (session['totalVolume'] as num?)?.toDouble() ?? 0,
+          totalExercises: (session['totalExercises'] as num?)?.toInt() ?? 0,
+          completedExercises:
+              (session['completedExercises'] as num?)?.toInt() ?? 0,
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
     super.initState();
-    _plansFuture = _planRepository.loadPlans();
-    _schedulesFuture = _scheduleRepository.getAllSchedulesByPlanId();
+    _plansListenableFuture = _planRepository.plansListenable();
+    _schedulesListenableFuture = _scheduleRepository.schedulesListenable();
 
     final now = DateTime.now();
     _selectedDate = DateTime(now.year, now.month, now.day);
@@ -715,6 +935,7 @@ class _HomeScreenState extends State<HomeScreen> {
             await _scheduleRepository.saveSchedule(
               schedule,
               planName: plan.name,
+              hasExercises: plan.exercises.isNotEmpty,
             );
           },
           onRemove: existing == null
@@ -725,32 +946,34 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       },
     );
-
-    if (!mounted) return;
-    setState(() {
-      _plansFuture = _planRepository.loadPlans();
-      _schedulesFuture = _scheduleRepository.getAllSchedulesByPlanId();
-    });
   }
 
-  void _startPlanFromHome(WorkoutPlan plan, {DateTime? sessionDate}) {
+  Future<void> _startPlanFromHome(WorkoutPlan plan, {DateTime? sessionDate}) async {
     final workoutData = context.read<WorkoutData>();
-    final workoutName = plan.name;
+    final latest = await _planRepository.getPlanById(plan.id);
+    if (!mounted) return;
 
-    if (!workoutData.getWorkoutList().any((w) => w.name == workoutName)) {
-      workoutData.addWorkout(workoutName);
-      for (final ex in plan.exercises) {
-        workoutData.addExercise(
-          workoutName,
-          ex.exerciseName,
-          ex.weight?.toString() ?? '',
-          ex.reps?.toString() ?? '',
-          ex.sets?.toString() ?? '',
+    final effectivePlan = latest ?? plan;
+    final workoutName = effectivePlan.name;
+
+    final exercises = <workout_models.Exercise>[];
+    for (final ex in effectivePlan.exercises) {
+      exercises.add(
+        workout_models.Exercise(
+          id: ex.exerciseId.trim().isNotEmpty
+              ? ex.exerciseId.trim()
+              : '${workoutName}_${ex.exerciseName}',
+          name: ex.exerciseName,
+          weight: ex.weight?.toString() ?? '',
+          reps: ex.reps?.toString() ?? '',
+          sets: ex.sets?.toString() ?? '',
           distanceKm: ex.distanceKm?.toString() ?? '',
           durationMinutes: ex.durationMinutes?.toString() ?? '',
-        );
-      }
+          isCompleted: false,
+        ),
+      );
     }
+    workoutData.upsertWorkoutFromPlan(workoutName, exercises);
 
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -865,79 +1088,54 @@ class _HomeScreenState extends State<HomeScreen> {
     final workoutData = context.watch<WorkoutData>();
     final heatMap = workoutData.getHeatMapData();
 
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${_greetingForNow()},',
-                          style: const TextStyle(
-                            color: Color(0xFF9E9E9E),
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _displayName(),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.notifications_outlined, color: Colors.white),
-                    onPressed: () {
-                      HapticFeedback.lightImpact();
-                      context.push('/notifications');
-                    },
-                  ),
-                  const SizedBox(width: 6),
-                  GestureDetector(
-                    onTap: () {
+            FutureBuilder<Box>(
+              future: Hive.openBox(_settingsBoxName),
+              builder: (context, snap) {
+                final box = snap.data;
+                if (box == null || uid == null) {
+                  return HomeHeader(
+                    greeting: _greetingForNow(),
+                    displayName: _displayName(),
+                    onAvatarTap: () {
                       HapticFeedback.lightImpact();
                       context.read<NavigationController>().setIndex(3);
                     },
-                    child: CircleAvatar(
-                      radius: 20,
-                      backgroundColor: const Color(0xFF2C2C2E),
-                      child: Text(
-                        _displayName().isNotEmpty ? _displayName()[0].toUpperCase() : 'A',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
+                  );
+                }
+
+                return ValueListenableBuilder<Box>(
+                  valueListenable: box.listenable(
+                    keys: <String>[_profileImageKeyForUid(uid)],
                   ),
-                ],
-              ),
+                  builder: (context, box, _) {
+                    final path = (box.get(_profileImageKeyForUid(uid)) as String?)
+                        ?.trim();
+                    return HomeHeader(
+                      greeting: _greetingForNow(),
+                      displayName: _displayName(),
+                      profileImagePath:
+                          (path != null && path.isNotEmpty) ? path : null,
+                      onAvatarTap: () {
+                        HapticFeedback.lightImpact();
+                        context.read<NavigationController>().setIndex(3);
+                      },
+                    );
+                  },
+                );
+              },
             ),
             const SizedBox(height: 20),
-            Text(
-              'Daily Activity',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
+            DailyActivitySection(
+              pulse: _ActivityPulse(workoutData: workoutData),
             ),
-            const SizedBox(height: 12),
-            _ActivityPulse(workoutData: workoutData),
             const SizedBox(height: 20),
             Text(
               'Schedule',
@@ -948,39 +1146,64 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            FutureBuilder<List<WorkoutPlan>>(
-              future: _plansFuture,
-              builder: (context, plansSnap) {
-                final plans = plansSnap.data ?? const <WorkoutPlan>[];
-                return FutureBuilder<Map<String, PlanSchedule>>(
-                  future: _schedulesFuture,
-                  builder: (context, schedulesSnap) {
-                    final schedules = schedulesSnap.data ?? const <String, PlanSchedule>{};
+            FutureBuilder<ValueListenable<Box>>(
+              future: _plansListenableFuture,
+              builder: (context, listenableSnap) {
+                final listenable = listenableSnap.data;
+                if (listenable == null) {
+                  return const SizedBox.shrink();
+                }
 
-                    final Map<int, List<_ScheduledPlanForWeekday>> byWeekday = {};
-                    for (final plan in plans) {
-                      final schedule = schedules[plan.id];
-                      if (schedule == null) continue;
-                      for (final weekday in schedule.weekdays) {
-                        (byWeekday[weekday] ??= []).add(
-                          _ScheduledPlanForWeekday(
-                            plan: plan,
-                            schedule: schedule,
-                          ),
+                return ValueListenableBuilder<Box>(
+                  valueListenable: listenable,
+                  builder: (context, box, _) {
+                    final plans = _planRepository.decodePlansFromBox(box);
+                    return FutureBuilder<ValueListenable<Box>>(
+                      future: _schedulesListenableFuture,
+                      builder: (context, schedulesSnap) {
+                        final schedulesListenable = schedulesSnap.data;
+                        if (schedulesListenable == null) {
+                          return const SizedBox.shrink();
+                        }
+
+                        return ValueListenableBuilder<Box>(
+                          valueListenable: schedulesListenable,
+                          builder: (context, schedulesBox, _) {
+                            final schedules =
+                                _scheduleRepository.decodeSchedulesFromBox(
+                              schedulesBox,
+                            );
+
+                            final Map<int, List<_ScheduledPlanForWeekday>>
+                                byWeekday = {};
+                            for (final plan in plans) {
+                              final schedule = schedules[plan.id];
+                              if (schedule == null) continue;
+                              for (final weekday in schedule.weekdays) {
+                                (byWeekday[weekday] ??= []).add(
+                                  _ScheduledPlanForWeekday(
+                                    plan: plan,
+                                    schedule: schedule,
+                                  ),
+                                );
+                              }
+                            }
+
+                            return _WeeklyStrip(
+                              heatMap: heatMap,
+                              selectedDate: _selectedDate,
+                              hasScheduleForWeekday: (weekday) =>
+                                  (byWeekday[weekday] ?? const []).isNotEmpty,
+                              onDayTap: (date) {
+                                HapticFeedback.lightImpact();
+                                setState(() {
+                                  _selectedDate =
+                                      DateTime(date.year, date.month, date.day);
+                                });
+                              },
+                            );
+                          },
                         );
-                      }
-                    }
-
-                    return _WeeklyStrip(
-                      heatMap: heatMap,
-                      selectedDate: _selectedDate,
-                      hasScheduleForWeekday: (weekday) =>
-                          (byWeekday[weekday] ?? const []).isNotEmpty,
-                      onDayTap: (date) {
-                        HapticFeedback.lightImpact();
-                        setState(() {
-                          _selectedDate = DateTime(date.year, date.month, date.day);
-                        });
                       },
                     );
                   },
@@ -1001,48 +1224,87 @@ class _HomeScreenState extends State<HomeScreen> {
               key: ValueKey<String>(
                 '${_selectedDate.year}-${_selectedDate.month}-${_selectedDate.day}',
               ),
-              child: FutureBuilder<List<WorkoutPlan>>(
-                future: _plansFuture,
-                builder: (context, snapshot) {
-                  final plans = snapshot.data ?? const <WorkoutPlan>[];
+              child: FutureBuilder<ValueListenable<Box>>(
+                future: _plansListenableFuture,
+                builder: (context, listenableSnap) {
+                  final listenable = listenableSnap.data;
+                  if (listenable == null) {
+                    return const SizedBox.shrink();
+                  }
 
-                  return FutureBuilder<Map<String, PlanSchedule>>(
-                    future: _schedulesFuture,
-                    builder: (context, schedulesSnap) {
-                      final schedules = schedulesSnap.data ?? const <String, PlanSchedule>{};
-                      final items = _scheduledPlansForDate(
-                        date: _selectedDate,
-                        plans: plans,
-                        schedules: schedules,
-                      );
+                  return ValueListenableBuilder<Box>(
+                    valueListenable: listenable,
+                    builder: (context, box, _) {
+                      final plans = _planRepository.decodePlansFromBox(box);
 
-                      final subtitle = _heroSubtitleForDate(_selectedDate);
-                      final hasWorkout = items.isNotEmpty;
+                      return FutureBuilder<ValueListenable<Box>>(
+                        future: _schedulesListenableFuture,
+                        builder: (context, schedulesSnap) {
+                          final schedulesListenable = schedulesSnap.data;
+                          if (schedulesListenable == null) {
+                            return const SizedBox.shrink();
+                          }
 
-                      return AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 250),
-                        switchInCurve: Curves.easeOut,
-                        switchOutCurve: Curves.easeIn,
-                        child: hasWorkout
-                            ? _HeroScheduledList(
-                                key: ValueKey<String>('hero-scheduled-$subtitle-${items.first.plan.id}'),
-                                subtitle: subtitle,
-                                items: items,
-                                onSchedule: (plan) async {
-                                  await _openScheduleSheetForPlan(plan);
-                                },
-                                onStart: (plan) {
-                                  HapticFeedback.lightImpact();
-                                  _startPlanFromHome(
-                                    plan,
-                                    sessionDate: _selectedDate,
-                                  );
-                                },
-                              )
-                            : _HeroRestDay(
-                                key: ValueKey<String>('hero-rest-$subtitle'),
-                                subtitle: subtitle,
-                              ),
+                          return ValueListenableBuilder<Box>(
+                            valueListenable: schedulesListenable,
+                            builder: (context, schedulesBox, _) {
+                              final schedules =
+                                  _scheduleRepository.decodeSchedulesFromBox(
+                                schedulesBox,
+                              );
+
+                              final items = _scheduledPlansForDate(
+                                date: _selectedDate,
+                                plans: plans,
+                                schedules: schedules,
+                              );
+
+                              final subtitle =
+                                  _heroSubtitleForDate(_selectedDate);
+                              final hasWorkout = items.isNotEmpty;
+
+                              return AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 250),
+                                switchInCurve: Curves.easeOut,
+                                switchOutCurve: Curves.easeIn,
+                                child: hasWorkout
+                                    ? _HeroScheduledList(
+                                        key: ValueKey<String>(
+                                          'hero-scheduled-$subtitle-${items.first.plan.id}',
+                                        ),
+                                        subtitle: subtitle,
+                                        items: items,
+                                        workoutData: workoutData,
+                                        selectedDate: _selectedDate,
+                                        onSchedule: (plan) async {
+                                          await _openScheduleSheetForPlan(plan);
+                                        },
+                                        onStart: (plan) {
+                                          HapticFeedback.lightImpact();
+                                          _startPlanFromHome(
+                                            plan,
+                                            sessionDate: _selectedDate,
+                                          );
+                                        },
+                                        onReview: (plan) {
+                                          HapticFeedback.lightImpact();
+                                          _reviewPlanFromHome(
+                                            plan,
+                                            workoutData: workoutData,
+                                            date: _selectedDate,
+                                          );
+                                        },
+                                      )
+                                    : _HeroRestDay(
+                                        key: ValueKey<String>(
+                                          'hero-rest-$subtitle',
+                                        ),
+                                        subtitle: subtitle,
+                                      ),
+                              );
+                            },
+                          );
+                        },
                       );
                     },
                   );
@@ -1060,6 +1322,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 12),
             _ActivityProgressCard(workoutData: workoutData),
+            const SizedBox(height: 16),
+            const _BmiCard(),
           ],
         ),
       ),
@@ -1118,73 +1382,86 @@ class _HomeScreenState extends State<HomeScreen> {
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.7,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close, color: Color(0xFF9E9E9E)),
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ...sorted.map((it) {
-                  final time = TimeOfDay(
-                    hour: it.schedule.hour,
-                    minute: it.schedule.minute,
-                  ).format(context);
+                      IconButton(
+                        icon: const Icon(
+                          Icons.close,
+                          color: Color(0xFF9E9E9E),
+                        ),
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: sorted.length,
+                      itemBuilder: (context, index) {
+                        final it = sorted[index];
+                        final time = TimeOfDay(
+                          hour: it.schedule.hour,
+                          minute: it.schedule.minute,
+                        ).format(context);
 
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF2C2C2E),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF2C2C2E),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Row(
                             children: [
-                              Text(
-                                it.plan.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                time,
-                                style: const TextStyle(
-                                  color: Color(0xFF9E9E9E),
-                                  fontSize: 12,
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      it.plan.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      time,
+                                      style: const TextStyle(
+                                        color: Color(0xFF9E9E9E),
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
-                        ),
-                      ],
+                        );
+                      },
                     ),
-                  );
-                }),
-              ],
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -1217,81 +1494,97 @@ class _HomeScreenState extends State<HomeScreen> {
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.7,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close, color: Color(0xFF9E9E9E)),
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ...sorted.map((it) {
-                  final time = TimeOfDay(
-                    hour: it.schedule.hour,
-                    minute: it.schedule.minute,
-                  ).format(context);
+                      IconButton(
+                        icon: const Icon(
+                          Icons.close,
+                          color: Color(0xFF9E9E9E),
+                        ),
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: sorted.length,
+                      itemBuilder: (context, index) {
+                        final it = sorted[index];
+                        final time = TimeOfDay(
+                          hour: it.schedule.hour,
+                          minute: it.schedule.minute,
+                        ).format(context);
 
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF2C2C2E),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF2C2C2E),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Row(
                             children: [
-                              Text(
-                                it.plan.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      it.plan.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      time,
+                                      style: const TextStyle(
+                                        color: Color(0xFF9E9E9E),
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                time,
-                                style: const TextStyle(
-                                  color: Color(0xFF9E9E9E),
-                                  fontSize: 12,
-                                ),
+                              ElevatedButton(
+                                onPressed: () {
+                                  Navigator.of(context).pop();
+                                  HapticFeedback.lightImpact();
+                                  _startPlanFromHome(
+                                    it.plan,
+                                    sessionDate: date,
+                                  );
+                                },
+                                child: const Text('Start'),
                               ),
                             ],
                           ),
-                        ),
-                        ElevatedButton(
-                          onPressed: () {
-                            Navigator.of(context).pop();
-                            HapticFeedback.lightImpact();
-                            _startPlanFromHome(it.plan, sessionDate: date);
-                          },
-                          child: const Text('Start'),
-                        ),
-                      ],
+                        );
+                      },
                     ),
-                  );
-                }),
-              ],
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -1311,9 +1604,11 @@ class _ActivityPulse extends StatefulWidget {
 
 class _ActivityPulseState extends State<_ActivityPulse> {
   final Health _health = Health();
+  final AppSettingsRepository _settingsRepository = AppSettingsRepository();
   int _steps = 0;
   int _activeCalories = 0;
   bool _loading = true;
+  bool _healthSyncEnabled = true;
   bool? _hasHealthPermissions;
   bool? _lastRequestGranted;
   String? _lastHealthError;
@@ -1333,11 +1628,41 @@ class _ActivityPulseState extends State<_ActivityPulse> {
     super.initState();
     // IMPORTANT: do not request Health Connect permissions on startup.
     // On Android this often fails or gets ignored unless triggered by a user gesture.
-    _loadHealth(requestPermissions: false);
+    Future(() async {
+      await _loadHealthSyncEnabled();
+      if (!mounted) return;
+      if (_healthSyncEnabled) {
+        await _loadHealth(requestPermissions: false);
+      } else {
+        setState(() {
+          _steps = 7342;
+          _activeCalories = 312;
+          _usingDemoData = true;
+          _loading = false;
+        });
+      }
+    });
+  }
+
+  Future<void> _loadHealthSyncEnabled() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    try {
+      await _settingsRepository.pullFromCloud();
+      final enabled = await _settingsRepository.getHealthSyncEnabled();
+      if (!mounted) return;
+      setState(() {
+        _healthSyncEnabled = enabled;
+      });
+    } catch (_) {
+      // ignore
+    }
   }
 
   Future<void> refreshHealth() async {
     // User explicitly asked to connect / refresh.
+    await _loadHealthSyncEnabled();
+    if (!_healthSyncEnabled) return;
     await _loadHealth(requestPermissions: true);
   }
 
@@ -1600,12 +1925,15 @@ class _ActivityPulseState extends State<_ActivityPulse> {
                   alignment: Alignment.centerLeft,
                   child: TextButton(
                     onPressed: () async {
+                      if (!_healthSyncEnabled) return;
                       setState(() {
                         _loading = true;
                       });
                       await refreshHealth();
                     },
-                    child: const Text('Connect Health'),
+                    child: Text(
+                      _healthSyncEnabled ? 'Connect Health' : 'Health Sync disabled',
+                    ),
                   ),
                 ),
               ],

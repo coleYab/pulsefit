@@ -444,14 +444,14 @@ class _WorkoutPageState extends State<WorkoutPage> {
             reps.trim().isEmpty &&
             sets.trim().isEmpty);
 
+    bool isCardio = isCardioEdit;
+
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Edit exercise'),
         content: StatefulBuilder(
           builder: (context, setDialogState) {
-            bool isCardio = isCardioEdit;
-
             return SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -541,7 +541,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
         actions: [
           TextButton(onPressed: cancel, child: const Text('Cancel')),
           ElevatedButton(
-            onPressed: () {
+            onPressed: () async {
               final name = exerciseNameController.text.trim();
               if (name.isEmpty) {
                 return;
@@ -612,8 +612,9 @@ class _WorkoutPageState extends State<WorkoutPage> {
                 distanceKm: effectiveDistanceStr,
                 durationMinutes: effectiveDurationStr,
               );
-              _syncPlanFromWorkout();
-              Navigator.pop(context);
+              await _syncPlanFromWorkout();
+              if (!mounted) return;
+              Navigator.of(dialogContext).pop();
               clear();
             },
             child: const Text('Save'),

@@ -5,6 +5,7 @@ import 'package:gym_app/data/exercise_model.dart';
 import 'package:gym_app/data/workout_data.dart';
 import 'package:gym_app/data/workout_plan.dart';
 import 'package:gym_app/data/workout_plan_repository.dart';
+import 'package:gym_app/pages/_add_plan_exercise_details_sheet.dart';
 import 'package:gym_app/pages/workout_page.dart';
 import 'package:provider/provider.dart';
 
@@ -84,259 +85,23 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
     final theme = Theme.of(context);
     final isCardio = _inferIsCardioFromExercise(widget.exercise);
 
-    final weightController = TextEditingController();
-    final repsController = TextEditingController();
-    final setsController = TextEditingController();
-    final distanceController = TextEditingController();
-    final durationController = TextEditingController();
-
-    String distanceUnit = 'km';
-
-    PlanExercise? result;
-
-    try {
-      result = await showModalBottomSheet<PlanExercise>(
-        context: context,
-        isScrollControlled: true,
-        showDragHandle: true,
-        backgroundColor: theme.colorScheme.surface,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        builder: (sheetContext) {
-          final sheetTheme = Theme.of(sheetContext);
-          final padBottom = MediaQuery.of(sheetContext).viewInsets.bottom;
-
-          InputDecoration deco({
-            required String label,
-            required IconData icon,
-            String? suffix,
-          }) {
-            return InputDecoration(
-              labelText: label,
-              prefixIcon: Icon(icon),
-              suffixText: suffix,
-              filled: true,
-              fillColor: sheetTheme.colorScheme.surfaceContainerHighest,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide.none,
-              ),
-            );
-          }
-
-          return StatefulBuilder(
-            builder: (context, setSheetState) {
-              return Padding(
-                padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + padBottom),
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Add to ${plan.name}',
-                              style: sheetTheme.textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => Navigator.of(sheetContext).pop(null),
-                            icon: const Icon(Icons.close),
-                            tooltip: 'Close',
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        widget.exercise.displayName,
-                        style: sheetTheme.textTheme.bodyMedium?.copyWith(
-                          color: sheetTheme.colorScheme.onSurface
-                              .withValues(alpha: 0.7),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: weightController,
-                              enabled: !isCardio,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(decimal: true),
-                              textInputAction: TextInputAction.next,
-                              decoration: deco(
-                                label: 'Weight',
-                                icon: Icons.scale,
-                                suffix: 'kg',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: TextField(
-                              controller: repsController,
-                              enabled: !isCardio,
-                              keyboardType: TextInputType.number,
-                              textInputAction: TextInputAction.next,
-                              decoration: deco(label: 'Reps', icon: Icons.repeat),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: setsController,
-                              enabled: !isCardio,
-                              keyboardType: TextInputType.number,
-                              textInputAction: TextInputAction.next,
-                              decoration: deco(label: 'Sets', icon: Icons.layers),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: TextField(
-                              controller: durationController,
-                              enabled: isCardio,
-                              keyboardType: TextInputType.number,
-                              textInputAction:
-                                  isCardio ? TextInputAction.next : TextInputAction.done,
-                              decoration: deco(
-                                label: 'Duration',
-                                icon: Icons.timer,
-                                suffix: 'min',
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      if (isCardio) ...[
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: distanceController,
-                                keyboardType: const TextInputType.numberWithOptions(
-                                  decimal: true,
-                                ),
-                                textInputAction: TextInputAction.done,
-                                decoration: deco(
-                                  label: 'Distance',
-                                  icon: Icons.route,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            SizedBox(
-                              width: 96,
-                              child: DropdownButtonFormField<String>(
-                                value: distanceUnit,
-                                decoration: InputDecoration(
-                                  filled: true,
-                                  fillColor: sheetTheme
-                                      .colorScheme.surfaceContainerHighest,
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                ),
-                                items: const [
-                                  DropdownMenuItem(value: 'km', child: Text('km')),
-                                  DropdownMenuItem(value: 'm', child: Text('m')),
-                                ],
-                                onChanged: (v) {
-                                  if (v == null) return;
-                                  setSheetState(() {
-                                    distanceUnit = v;
-                                  });
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                      ] else
-                        const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () => Navigator.of(sheetContext).pop(null),
-                              child: const Text('Cancel'),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: FilledButton(
-                              onPressed: () {
-                                final weightStr = weightController.text.trim();
-                                final repsStr = repsController.text.trim();
-                                final setsStr = setsController.text.trim();
-                                final durationStr = durationController.text.trim();
-                                final distanceStr = distanceController.text.trim();
-
-                                final effectiveWeight =
-                                    !isCardio ? double.tryParse(weightStr) : null;
-                                final effectiveReps =
-                                    !isCardio ? int.tryParse(repsStr) : null;
-                                final effectiveSets =
-                                    !isCardio ? int.tryParse(setsStr) : null;
-
-                                final parsedDistance =
-                                    isCardio ? double.tryParse(distanceStr) : null;
-                                final effectiveDistanceKm = !isCardio
-                                    ? null
-                                    : parsedDistance == null
-                                        ? null
-                                        : (distanceUnit == 'm'
-                                            ? (parsedDistance / 1000.0)
-                                            : parsedDistance);
-                                final effectiveDuration =
-                                    isCardio ? int.tryParse(durationStr) : null;
-
-                                final value = PlanExercise(
-                                  exerciseId: widget.exercise.id,
-                                  exerciseName: widget.exercise.displayName,
-                                  sets: effectiveSets,
-                                  reps: effectiveReps,
-                                  weight: effectiveWeight,
-                                  weightUnit: !isCardio ? 'kg' : null,
-                                  distanceKm: effectiveDistanceKm,
-                                  durationMinutes: effectiveDuration,
-                                );
-                                Navigator.of(sheetContext).pop(value);
-                              },
-                              child: const Text('Save'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          );
-        },
-      );
-    } finally {
-      weightController.dispose();
-      repsController.dispose();
-      setsController.dispose();
-      distanceController.dispose();
-      durationController.dispose();
-    }
-
-    return result;
+    return showModalBottomSheet<PlanExercise>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: theme.colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return AddPlanExerciseDetailsSheet(
+          plan: plan,
+          exerciseId: widget.exercise.id,
+          exerciseName: widget.exercise.displayName,
+          isCardio: isCardio,
+        );
+      },
+    );
   }
 
   Future<void> _showAddedToRoutineSheet({
@@ -598,8 +363,17 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
 
     if (selected == null || !mounted) return;
 
-    final alreadyAdded = selected.exercises
-        .any((e) => e.exerciseId.trim() == widget.exercise.id.trim());
+    final selectedId = widget.exercise.id.trim().toLowerCase();
+    final selectedName = widget.exercise.displayName.trim().toLowerCase();
+    final alreadyAdded = selected.exercises.any(
+      (e) {
+        final id = e.exerciseId.trim().toLowerCase();
+        final name = e.exerciseName.trim().toLowerCase();
+        if (selectedId.isNotEmpty && id == selectedId) return true;
+        if (selectedName.isNotEmpty && name == selectedName) return true;
+        return false;
+      },
+    );
     if (alreadyAdded) {
       await _showAddedToRoutineSheet(
         routineName: selected.name,
@@ -619,8 +393,17 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
 
     try {
       await _planRepository.upsertPlan(updated);
+    } catch (_) {
       if (!mounted) return;
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Failed to add exercise to routine.')),
+      );
+      return;
+    }
 
+    if (!mounted) return;
+
+    try {
       WorkoutData? workoutData;
       try {
         workoutData = Provider.of<WorkoutData>(context, listen: false);
@@ -650,16 +433,15 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
           );
         }
       }
-      await _showAddedToRoutineSheet(
-        routineName: selected.name,
-        alreadyAdded: false,
-      );
     } catch (_) {
-      if (!mounted) return;
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Failed to add exercise to routine.')),
-      );
+      // ignore
     }
+
+    if (!mounted) return;
+    await _showAddedToRoutineSheet(
+      routineName: selected.name,
+      alreadyAdded: false,
+    );
   }
 
   String _capitalize(String raw) {

@@ -278,10 +278,31 @@ Map<String, double> _computeMuscleTotals(List<Map<String, dynamic>> sessions) {
   return totals;
 }
 
+double? _parseDoubleFlexible(Object? raw) {
+  if (raw == null) return null;
+  if (raw is num) return raw.toDouble();
+  final s = raw.toString().trim();
+  if (s.isEmpty) return null;
+  final match = RegExp(r'[-+]?[0-9]*\.?[0-9]+').firstMatch(s);
+  if (match == null) return null;
+  return double.tryParse(match.group(0)!);
+}
+
+int? _parseIntFlexible(Object? raw) {
+  if (raw == null) return null;
+  if (raw is int) return raw;
+  if (raw is num) return raw.toInt();
+  final s = raw.toString().trim();
+  if (s.isEmpty) return null;
+  final match = RegExp(r'[-+]?[0-9]+').firstMatch(s);
+  if (match == null) return null;
+  return int.tryParse(match.group(0)!);
+}
+
 double _computeVolumeFromSnapshot(Map<String, dynamic> ex) {
-  final weight = double.tryParse((ex['weight'] ?? '').toString());
-  final reps = int.tryParse((ex['reps'] ?? '').toString());
-  final sets = int.tryParse((ex['sets'] ?? '').toString());
+  final weight = _parseDoubleFlexible(ex['weight']);
+  final reps = _parseIntFlexible(ex['reps']);
+  final sets = _parseIntFlexible(ex['sets']);
   if (weight == null || reps == null || sets == null) return 0;
   return weight * reps * sets;
 }
@@ -294,6 +315,7 @@ String? _normalizeTargetMuscle(String? raw) {
   if (lower.contains('back') || lower.contains('lats') || lower.contains('traps')) {
     return 'back';
   }
+  if (lower.trim() == 'legs') return 'legs';
   if (lower.contains('upper legs') ||
       lower.contains('lower legs') ||
       lower.contains('quadriceps') ||
@@ -302,6 +324,7 @@ String? _normalizeTargetMuscle(String? raw) {
       lower.contains('calves')) {
     return 'legs';
   }
+  if (lower.trim() == 'arms') return 'arms';
   if (lower.contains('biceps') ||
       lower.contains('triceps') ||
       lower.contains('forearms') ||
@@ -342,8 +365,8 @@ Map<String, Map<DateTime, double>> _computeOneRmSeries(
 
       final key = bt == 'benchpress' ? 'benchPress' : bt;
 
-      final weight = double.tryParse((map['weight'] ?? '').toString());
-      final reps = int.tryParse((map['reps'] ?? '').toString());
+      final weight = _parseDoubleFlexible(map['weight']);
+      final reps = _parseIntFlexible(map['reps']);
       if (weight == null || reps == null || reps <= 0) continue;
 
       // Epley formula (simple, common estimate)
@@ -460,17 +483,6 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 calendarBuilders: CalendarBuilders(
                   markerBuilder: (context, day, events) {
                     final date = DateTime(day.year, day.month, day.day);
-                    if (date.isAfter(DateTime(today.year, today.month, today.day))) {
-                      return const Align(
-                        alignment: Alignment.bottomCenter,
-                        child: Icon(
-                          Icons.circle,
-                          size: 6,
-                          color: Color(0xFF4F4F4F),
-                        ),
-                      );
-                    }
-
                     if (completedDays.contains(date)) {
                       return Padding(
                         padding: const EdgeInsets.only(top: 2.0),
@@ -482,14 +494,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                       );
                     }
 
-                    return const Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Icon(
-                        Icons.circle,
-                        size: 8,
-                        color: Colors.redAccent,
-                      ),
-                    );
+                    return const SizedBox.shrink();
                   },
                 ),
               ),
@@ -633,7 +638,17 @@ class _WeeklyVolumeLineChart extends StatelessWidget {
       if (dt == null) continue;
 
       final weekStart = _weekStart(dt);
-      final volume = (session['totalVolume'] as num?)?.toDouble() ?? 0;
+      final volumeFromSession = (session['totalVolume'] as num?)?.toDouble() ?? 0;
+      var volume = volumeFromSession;
+      if (volume <= 0) {
+        final exercises = session['exercises'];
+        if (exercises is List) {
+          volume = exercises
+              .whereType<Map>()
+              .map((e) => _computeVolumeFromSnapshot(Map<String, dynamic>.from(e)))
+              .fold<double>(0, (a, b) => a + b);
+        }
+      }
       weeklyVolume.update(weekStart, (v) => v + volume, ifAbsent: () => volume);
     }
 

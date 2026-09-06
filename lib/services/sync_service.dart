@@ -12,6 +12,12 @@ class SyncService {
 
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
+  static const String _sessionsBoxNameBase = 'workout_box';
+  static const String _sessionsKey = 'sessions';
+  static const String _sessionsCollection = 'sessions';
+  static const String _legacySessionsDocId = 'all';
+  static const String _metaDocId = '__meta__';
+
   Future<void> initialSync() async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return;
@@ -26,6 +32,26 @@ class SyncService {
       await _setSyncStatus(uid, error: e.toString());
       rethrow;
     }
+  }
+
+  Future<void> pushSession(Map<String, dynamic> session) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+
+    final id = (session['id'] as String?)?.trim();
+    if (id == null || id.isEmpty) {
+      throw ArgumentError('Session is missing id');
+    }
+
+    await _db
+        .collection('users')
+        .doc(uid)
+        .collection(_sessionsCollection)
+        .doc(id)
+        .set({
+      ...Map<String, dynamic>.from(session),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
   }
 
   /// Write-through helpers used by repositories/UI.
@@ -216,33 +242,100 @@ class SyncService {
   }
 
   Future<void> _syncSessions(String uid) async {
-    // MVP: sessions are stored as a single list inside workout_box_<uid>.
-    // We mirror them to a single Firestore doc. This is simple and avoids heavy per-session indexing.
-    final box = await Hive.openBox('workout_box_$uid');
-    final local = box.get('sessions');
+    // Option A: Store sessions as one Firestore doc per session.
+    // Local remains a single Hive list (workout_box_<uid>/sessions) for fast offline access.
+    final box = await Hive.openBox('${_sessionsBoxNameBase}_$uid');
+    final local = box.get(_sessionsKey);
     final localList = local is List ? local : const [];
 
-    final docRef = _db
+    final sessionsCol = _db
         .collection('users')
         .doc(uid)
-        .collection('sessions')
-        .doc('all');
+        .collection(_sessionsCollection);
 
-    final remoteDoc = await docRef.get();
-    final remote = remoteDoc.data();
-    final remoteList = (remote?['sessions'] is List) ? remote!['sessions'] as List : const [];
+    // 1) Migrate legacy remote doc (users/<uid>/sessions/all) if it exists.
+    final legacyRef = sessionsCol.doc(_legacySessionsDocId);
+    final legacySnap = await legacyRef.get();
+    if (legacySnap.exists) {
+      final data = legacySnap.data();
+      final legacyList = (data?[_sessionsKey] is List) ? data![_sessionsKey] as List : const [];
+      if (legacyList.isNotEmpty) {
+        for (final item in legacyList) {
+          if (item is! Map) continue;
+          final map = Map<String, dynamic>.from(item);
+          final id = (map['id'] as String?)?.trim() ?? '';
+          if (id.isEmpty) continue;
+          await sessionsCol.doc(id).set({
+            ...map,
+            'migratedFromLegacy': true,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        }
+      }
 
-    if (remoteDoc.exists && remoteList.isNotEmpty) {
-      // Remote wins on initial pull.
-      await box.put('sessions', remoteList);
-      return;
+      // Keep a marker so we don't repeat migration.
+      await sessionsCol.doc(_metaDocId).set({
+        'legacyMigratedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      // Best-effort remove legacy doc.
+      try {
+        await legacyRef.delete();
+      } catch (_) {
+        // ignore
+      }
     }
 
-    if (remoteList.isEmpty && localList.isNotEmpty) {
-      await docRef.set({
-        'sessions': localList,
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+    // 2) Pull remote sessions (non-legacy docs) and merge into Hive.
+    final remoteSnap = await sessionsCol.get();
+    final remoteSessions = <Map<String, dynamic>>[];
+    for (final d in remoteSnap.docs) {
+      if (d.id == _legacySessionsDocId || d.id == _metaDocId) continue;
+      final data = Map<String, dynamic>.from(d.data());
+      data['id'] = (data['id'] as String?) ?? d.id;
+      remoteSessions.add(data);
+    }
+
+    Map<String, Map<String, dynamic>> byId(List list) {
+      final out = <String, Map<String, dynamic>>{};
+      for (final item in list) {
+        if (item is! Map) continue;
+        final map = Map<String, dynamic>.from(item);
+        final id = (map['id'] as String?)?.trim() ?? '';
+        if (id.isEmpty) continue;
+        out[id] = map;
+      }
+      return out;
+    }
+
+    final localById = byId(localList);
+    final remoteById = <String, Map<String, dynamic>>{
+      for (final s in remoteSessions) (s['id'] as String).trim(): s,
+    };
+
+    // Remote-first merge for now: if remote contains an id, prefer remote.
+    // Local-only sessions are kept and pushed.
+    final merged = <Map<String, dynamic>>[
+      ...remoteById.values,
+      for (final e in localById.entries)
+        if (!remoteById.containsKey(e.key)) e.value,
+    ];
+
+    if (merged.isNotEmpty) {
+      await box.put(_sessionsKey, merged);
+    }
+
+    // 3) Push any local-only sessions to remote (incremental).
+    for (final entry in localById.entries) {
+      if (remoteById.containsKey(entry.key)) continue;
+      try {
+        await sessionsCol.doc(entry.key).set({
+          ...entry.value,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      } catch (_) {
+        // ignore
+      }
     }
   }
 

@@ -13,7 +13,20 @@ class WorkoutPlan {
 
   List<String> get exerciseNames => exercises.map((e) => e.exerciseName).toList();
 
-  int get exerciseCount => exercises.length;
+  int get exerciseCount => uniqueExerciseCount;
+
+  int get uniqueExerciseCount {
+    String norm(String s) => s.trim().toLowerCase();
+    final seen = <String>{};
+    for (final e in exercises) {
+      final id = norm(e.exerciseId);
+      final name = norm(e.exerciseName);
+      final key = id.isNotEmpty ? 'id:$id' : (name.isNotEmpty ? 'name:$name' : '');
+      if (key.isEmpty) continue;
+      seen.add(key);
+    }
+    return seen.length;
+  }
 
   factory WorkoutPlan.fromJson(Map<String, dynamic> json) {
     final rawExercises = json['exercises'];

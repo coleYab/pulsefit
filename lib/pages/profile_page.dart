@@ -2,10 +2,16 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'dart:ui';
+import 'dart:io';
 import 'package:gym_app/core/theme/theme_controller.dart';
 import 'package:provider/provider.dart';
 import 'package:gym_app/pages/privacy_policy_page.dart';
 import 'package:gym_app/pages/contact_us_page.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:gym_app/services/notification_service.dart';
+import 'package:gym_app/data/app_settings_repository.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 
 class ProfilePage extends StatefulWidget {
   final bool showScaffold;
@@ -32,6 +38,48 @@ class _ProfilePageState extends State<ProfilePage> {
 
   bool _popupNotifications = true;
   bool _healthAppSyncEnabled = true;
+
+  static const String _settingsBoxName = 'settings_box';
+
+  String _profileImageKeyForUid(String uid) => 'profile_image_path_$uid';
+
+  String _popupKeyForUid(String uid) => 'popup_notifications_enabled_$uid';
+
+  final AppSettingsRepository _appSettingsRepository = AppSettingsRepository();
+
+  String? _profileImagePath;
+
+  Future<void> _pickProfileImage() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+    );
+    if (picked == null) return;
+
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final ext = picked.path.contains('.')
+          ? picked.path.substring(picked.path.lastIndexOf('.'))
+          : '.jpg';
+      final fileName = 'profile_${user.uid}_${DateTime.now().millisecondsSinceEpoch}$ext';
+      final savedPath = '${dir.path}/$fileName';
+
+      await File(picked.path).copy(savedPath);
+
+      final settings = await Hive.openBox(_settingsBoxName);
+      await settings.put(_profileImageKeyForUid(user.uid), savedPath);
+      if (!mounted) return;
+      setState(() {
+        _profileImagePath = savedPath;
+      });
+    } catch (_) {
+      // ignore
+    }
+  }
 
   @override
   void initState() {
@@ -299,6 +347,8 @@ class _ProfilePageState extends State<ProfilePage> {
     }
 
     try {
+      await _appSettingsRepository.pullFromCloud();
+
       final doc =
           await FirebaseFirestore.instance.collection('users').doc(user.uid).get();
       if (doc.exists) {
@@ -310,8 +360,29 @@ class _ProfilePageState extends State<ProfilePage> {
         _gender = (data['gender'] ?? 'male') as String;
         _goal = (data['goal'] ?? 'maintain') as String;
         _experience = (data['experienceLevel'] ?? 'beginner') as String;
-        _healthAppSyncEnabled = (data['healthSyncEnabled'] as bool?) ?? true;
+        _healthAppSyncEnabled = await _appSettingsRepository.getHealthSyncEnabled();
+        _popupNotifications =
+            await _appSettingsRepository.getPopupNotificationsEnabled();
       }
+
+      try {
+        final settings = await Hive.openBox(_settingsBoxName);
+        final local = settings.get(
+          _popupKeyForUid(user.uid),
+          defaultValue: _popupNotifications,
+        );
+        if (local is bool) {
+          _popupNotifications = local;
+        }
+
+        final imagePath = (settings.get(_profileImageKeyForUid(user.uid)) as String?)?.trim();
+        if (imagePath != null && imagePath.isNotEmpty) {
+          _profileImagePath = imagePath;
+        }
+      } catch (_) {
+        // ignore local settings errors
+      }
+
       if (!mounted) return;
       setState(() {
         _isLoading = false;
@@ -335,6 +406,18 @@ class _ProfilePageState extends State<ProfilePage> {
     });
 
     try {
+      await _appSettingsRepository.setPopupNotificationsEnabled(
+        _popupNotifications,
+      );
+      await _appSettingsRepository.setHealthSyncEnabled(_healthAppSyncEnabled);
+
+      try {
+        final settings = await Hive.openBox(_settingsBoxName);
+        await settings.put(_popupKeyForUid(user.uid), _popupNotifications);
+      } catch (_) {
+        // ignore
+      }
+
       await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
         'name': _nameController.text.trim(),
         'age': int.tryParse(_ageController.text.trim()),
@@ -343,7 +426,6 @@ class _ProfilePageState extends State<ProfilePage> {
         'gender': _gender,
         'goal': _goal,
         'experienceLevel': _experience,
-        'healthSyncEnabled': _healthAppSyncEnabled,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
     } catch (e) {
@@ -535,10 +617,16 @@ class _ProfilePageState extends State<ProfilePage> {
                                 color: isLight
                                     ? const Color(0xFFFFFFFF)
                                     : theme.cardColor,
-                                child: Image.asset(
-                                  'assets/img/u1.png',
-                                  fit: BoxFit.cover,
-                                ),
+                                child: (_profileImagePath != null &&
+                                        _profileImagePath!.trim().isNotEmpty)
+                                    ? Image.file(
+                                        File(_profileImagePath!.trim()),
+                                        fit: BoxFit.cover,
+                                      )
+                                    : Image.asset(
+                                        'assets/img/u1.png',
+                                        fit: BoxFit.cover,
+                                      ),
                               ),
                             ),
                           ),
@@ -546,7 +634,7 @@ class _ProfilePageState extends State<ProfilePage> {
                             right: 0,
                             bottom: 0,
                             child: GestureDetector(
-                              onTap: _openPersonalData,
+                              onTap: _pickProfileImage,
                               child: Container(
                                 padding: const EdgeInsets.all(6),
                                 decoration: BoxDecoration(
@@ -763,6 +851,17 @@ class _ProfilePageState extends State<ProfilePage> {
                             setState(() {
                               _popupNotifications = v;
                             });
+                            if (!v) {
+                              Future(() async {
+                                try {
+                                  await NotificationService().init();
+                                  await NotificationService().cancelAll();
+                                } catch (_) {
+                                  // ignore
+                                }
+                              });
+                            }
+                            _saveProfile();
                           },
                         ),
                         const SizedBox(height: 10),

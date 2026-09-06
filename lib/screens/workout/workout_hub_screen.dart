@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:gym_app/data/exercise_model.dart';
@@ -10,11 +11,13 @@ import 'package:gym_app/data/plan_schedule_repository.dart';
 import 'package:gym_app/data/workout_data.dart';
 import 'package:gym_app/data/workout_plan.dart';
 import 'package:gym_app/data/workout_plan_repository.dart';
-import 'package:gym_app/screens/workout/plan_schedule_sheet.dart';
+import 'package:gym_app/models/exercise.dart' as workout_models;
 import 'package:gym_app/pages/workout_page.dart';
 import 'package:gym_app/pages/exercise_detail_page.dart';
 import 'package:gym_app/pages/plan_builder_page.dart';
+import 'package:gym_app/screens/workout/plan_schedule_sheet.dart';
 import 'package:provider/provider.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 class WorkoutHubScreen extends StatefulWidget {
   const WorkoutHubScreen({super.key});
@@ -28,6 +31,7 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
   Future<List<Exercise>>? _exercisesFuture;
   final WorkoutPlanRepository _planRepository = WorkoutPlanRepository();
   final PlanScheduleRepository _scheduleRepository = PlanScheduleRepository();
+  Future<ValueListenable<Box>>? _plansListenableFuture;
   bool _showLibrary = true;
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
@@ -65,6 +69,7 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
   @override
   void initState() {
     super.initState();
+    _plansListenableFuture = _planRepository.plansListenable();
     _scrollController.addListener(() {
       if (!_scrollController.hasClients) return;
 
@@ -141,6 +146,9 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
     final exerciseCount = plan.exerciseCount;
     final effectiveEstMinutes = exerciseCount * 5;
     final todayActive = _isScheduledForToday(schedule);
+    final today = DateTime.now();
+    final workoutData = context.read<WorkoutData>();
+    final completedToday = workoutData.isWorkoutCompletedOnDate(plan.name, today);
     final timeChip = _formatTimeChip(schedule);
     final subtitle = scheduleText == null
         ? '$exerciseCount exercises • Est. $effectiveEstMinutes mins'
@@ -278,6 +286,7 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                         await _scheduleRepository.saveSchedule(
                           existingSchedule,
                           planName: trimmed,
+                          hasExercises: plan.exercises.isNotEmpty,
                         );
                       }
                       if (!mounted) return;
@@ -533,6 +542,11 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                     child: ElevatedButton(
                       onPressed: () async {
                         HapticFeedback.mediumImpact();
+                        if (todayActive && completedToday) {
+                          _startPlan(plan, allExercises);
+                          return;
+                        }
+
                         _startPlan(plan, allExercises);
                       },
                       style: ElevatedButton.styleFrom(
@@ -551,7 +565,9 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
                             const SizedBox(width: 8),
                           ],
                           Text(
-                            todayActive ? 'START SESSION' : 'View Details',
+                            todayActive
+                                ? (completedToday ? 'REVIEW' : 'START SESSION')
+                                : 'View Details',
                             style: const TextStyle(
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.6,
@@ -837,243 +853,253 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
   }
 
   Widget _buildMyPlans(List<Exercise> allExercises) {
-    return FutureBuilder<List<WorkoutPlan>>(
-      future: _planRepository.loadPlans(),
+    return FutureBuilder<ValueListenable<Box>>(
+      future: _plansListenableFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
 
-        final plans = snapshot.data ?? const <WorkoutPlan>[];
+        final listenable = snapshot.data;
+        if (listenable == null) {
+          return const SizedBox.shrink();
+        }
 
-        // Simple static featured programs list for now.
-        const featuredPrograms = [
-          _FeaturedProgramConfig(
-            title: 'Full Body Blast',
-            level: 'Intermediate • 3 days/week',
-          ),
-          _FeaturedProgramConfig(
-            title: 'PPL Push',
-            level: 'Beginner • Push/Pull/Legs',
-          ),
-          _FeaturedProgramConfig(
-            title: 'Cardio Engine',
-            level: 'All levels • Conditioning',
-          ),
-        ];
+        return ValueListenableBuilder<Box>(
+          valueListenable: listenable,
+          builder: (context, box, _) {
+            final plans = _planRepository.decodePlansFromBox(box);
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Featured programs',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
+            // Simple static featured programs list for now.
+            const featuredPrograms = [
+              _FeaturedProgramConfig(
+                title: 'Full Body Blast',
+                level: 'Intermediate • 3 days/week',
               ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 130,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: featuredPrograms.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 12),
-                itemBuilder: (context, index) {
-                  final prog = featuredPrograms[index];
-                  final theme = Theme.of(context);
-                  final bg = theme.brightness == Brightness.dark
-                      ? theme.scaffoldBackgroundColor
-                      : theme.cardColor;
-                  final border = theme.dividerColor.withValues(alpha: 0.35);
-                  return Container(
-                    width: 220,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: bg,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: border,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          prog.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: theme.colorScheme.onSurface,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          prog.level,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: theme.colorScheme.onSurface
-                                .withValues(alpha: 0.65),
-                            fontSize: 12,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          height: 34,
-                          child: ElevatedButton(
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Program details will be added in a later phase.'),
-                              ),
-                            );
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: theme.colorScheme.primary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            textStyle: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          child: const Text('View program'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
+              _FeaturedProgramConfig(
+                title: 'PPL Push',
+                level: 'Beginner • Push/Pull/Legs',
               ),
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'My routines',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
+              _FeaturedProgramConfig(
+                title: 'Cardio Engine',
+                level: 'All levels • Conditioning',
               ),
-            ),
-            const SizedBox(height: 12),
-            GestureDetector(
-              onTap: () async {
-                await Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => PlanBuilderPage(
-                      allExercises: allExercises,
-                      onSave: (plan) async {
-                        await _planRepository.addPlan(plan);
-                        setState(() {
-                        });
-                      },
-                    ),
-                  ),
-                );
-              },
-              child: _DashedRoundedRect(
-                radius: 18,
-                strokeWidth: 1.4,
-                dashLength: 8,
-                gapLength: 6,
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.16),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).scaffoldBackgroundColor,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).cardColor,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.14),
-                          ),
-                        ),
-                        child: Icon(
-                          Icons.add,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        'Create new routine',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
+            ];
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Featured programs',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            if (plans.isEmpty)
-              Center(
-                child: Text(
-                  'No routines yet. Create one to get started.',
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 130,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: featuredPrograms.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 12),
+                    itemBuilder: (context, index) {
+                      final prog = featuredPrograms[index];
+                      final theme = Theme.of(context);
+                      final bg = theme.brightness == Brightness.dark
+                          ? theme.scaffoldBackgroundColor
+                          : theme.cardColor;
+                      final border = theme.dividerColor.withValues(alpha: 0.35);
+                      return Container(
+                        width: 220,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: bg,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: border,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              prog.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: theme.colorScheme.onSurface,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              prog.level,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: theme.colorScheme.onSurface
+                                    .withValues(alpha: 0.65),
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              height: 34,
+                              child: ElevatedButton(
+                                onPressed: () {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Program details will be added in a later phase.',
+                                      ),
+                                    ),
+                                  );
+                                },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: theme.colorScheme.primary,
+                                  foregroundColor: Colors.white,
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 12),
+                                  textStyle: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                child: const Text('View program'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'My routines',
                   style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                GestureDetector(
+                  onTap: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => PlanBuilderPage(
+                          allExercises: allExercises,
+                          onSave: (plan) async {
+                            await _planRepository.addPlan(plan);
+                            setState(() {});
+                          },
+                        ),
+                      ),
+                    );
+                  },
+                  child: _DashedRoundedRect(
+                    radius: 18,
+                    strokeWidth: 1.4,
+                    dashLength: 8,
+                    gapLength: 6,
                     color: Theme.of(context)
                         .colorScheme
                         .onSurface
-                        .withValues(alpha: 0.65),
+                        .withValues(alpha: 0.16),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 18,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).scaffoldBackgroundColor,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).cardColor,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurface
+                                    .withValues(alpha: 0.14),
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.add,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Create new routine',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              )
-            else
-              FutureBuilder<Map<String, PlanSchedule>>(
-                future: _scheduleRepository.getAllSchedulesByPlanId(),
-                builder: (context, schedulesSnap) {
-                  final schedules = schedulesSnap.data ?? const <String, PlanSchedule>{};
+                const SizedBox(height: 16),
+                if (plans.isEmpty)
+                  Center(
+                    child: Text(
+                      'No routines yet. Create one to get started.',
+                      style: TextStyle(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.65),
+                      ),
+                    ),
+                  )
+                else
+                  FutureBuilder<Map<String, PlanSchedule>>(
+                    future: _scheduleRepository.getAllSchedulesByPlanId(),
+                    builder: (context, schedulesSnap) {
+                      final schedules = schedulesSnap.data ?? const <String, PlanSchedule>{};
 
-                  return ListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: plans.length,
-                    itemBuilder: (context, index) {
-                      final plan = plans[index];
-                      final uniqueExerciseCount = plan.exercises
-                          .map((e) => e.exerciseId.trim())
-                          .where((id) => id.isNotEmpty)
-                          .toSet()
-                          .length;
-                      final estMinutes = uniqueExerciseCount * 5;
-                      final schedule = schedules[plan.id];
-                      final scheduleText = schedule == null
-                          ? null
-                          : _formatScheduleSummary(schedule);
+                      return ListView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: plans.length,
+                        itemBuilder: (context, index) {
+                          final plan = plans[index];
+                          final estMinutes = plan.exerciseCount * 5;
+                          final schedule = schedules[plan.id];
+                          final scheduleText = schedule == null
+                              ? null
+                              : _formatScheduleSummary(schedule);
 
-                      return _buildRoutineCard(
-                        plan: plan,
-                        schedule: schedule,
-                        scheduleText: scheduleText,
-                        estMinutes: estMinutes,
-                        allExercises: allExercises,
+                          return _buildRoutineCard(
+                            plan: plan,
+                            schedule: schedule,
+                            scheduleText: scheduleText,
+                            estMinutes: estMinutes,
+                            allExercises: allExercises,
+                          );
+                        },
                       );
                     },
-                  );
-                },
-              ),
-          ],
+                  ),
+              ],
+            );
+          },
         );
       },
     );
@@ -1168,6 +1194,7 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
             await _scheduleRepository.saveSchedule(
               schedule,
               planName: plan.name,
+              hasExercises: plan.exercises.isNotEmpty,
             );
           },
           onRemove: existing == null
@@ -1184,25 +1211,28 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen> {
     final workoutData = context.read<WorkoutData>();
     final workoutName = plan.name;
 
-    if (!workoutData.getWorkoutList().any((w) => w.name == workoutName)) {
-      workoutData.addWorkout(workoutName);
-      final selectedById = {
-        for (final e in allExercises) e.id: e,
-      };
-
-      for (final planEx in plan.exercises) {
-        final ex = selectedById[planEx.exerciseId];
-        workoutData.addExercise(
-          workoutName,
-          ex?.displayName ?? planEx.exerciseName,
-          planEx.weight?.toString() ?? '',
-          planEx.reps?.toString() ?? '',
-          planEx.sets?.toString() ?? '',
+    final selectedById = {
+      for (final e in allExercises) e.id: e,
+    };
+    final exercises = <workout_models.Exercise>[];
+    for (final planEx in plan.exercises) {
+      final ex = selectedById[planEx.exerciseId];
+      exercises.add(
+        workout_models.Exercise(
+          id: planEx.exerciseId.trim().isNotEmpty
+              ? planEx.exerciseId.trim()
+              : '${workoutName}_${planEx.exerciseName}',
+          name: ex?.displayName ?? planEx.exerciseName,
+          weight: planEx.weight?.toString() ?? '',
+          reps: planEx.reps?.toString() ?? '',
+          sets: planEx.sets?.toString() ?? '',
           distanceKm: planEx.distanceKm?.toString() ?? '',
           durationMinutes: planEx.durationMinutes?.toString() ?? '',
-        );
-      }
+          isCompleted: false,
+        ),
+      );
     }
+    workoutData.upsertWorkoutFromPlan(workoutName, exercises);
 
     Navigator.push(
       context,

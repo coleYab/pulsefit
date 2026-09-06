@@ -6,6 +6,7 @@ import 'package:gym_app/data/plan_schedule.dart';
 import 'package:gym_app/data/plan_schedule_repository.dart';
 import 'package:gym_app/data/workout_data.dart';
 import 'package:gym_app/data/workout_plan.dart';
+import 'package:gym_app/models/exercise.dart' as workout_models;
 import 'package:gym_app/pages/workout_page.dart';
 import 'package:gym_app/screens/workout/plan_schedule_sheet.dart';
 import 'package:provider/provider.dart';
@@ -88,6 +89,7 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
             await _scheduleRepository.saveSchedule(
               schedule,
               planName: widget.plan.name,
+              hasExercises: widget.plan.exercises.isNotEmpty,
             );
           },
           onRemove: existing == null
@@ -109,20 +111,24 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
     final workoutData = context.read<WorkoutData>();
     final workoutName = widget.plan.name;
 
-    if (!workoutData.getWorkoutList().any((w) => w.name == workoutName)) {
-      workoutData.addWorkout(workoutName);
-      for (final ex in widget.plan.exercises) {
-        workoutData.addExercise(
-          workoutName,
-          ex.exerciseName,
-          ex.weight?.toString() ?? '',
-          ex.reps?.toString() ?? '',
-          ex.sets?.toString() ?? '',
+    final exercises = <workout_models.Exercise>[];
+    for (final ex in widget.plan.exercises) {
+      exercises.add(
+        workout_models.Exercise(
+          id: ex.exerciseId.trim().isNotEmpty
+              ? ex.exerciseId.trim()
+              : '${workoutName}_${ex.exerciseName}',
+          name: ex.exerciseName,
+          weight: ex.weight?.toString() ?? '',
+          reps: ex.reps?.toString() ?? '',
+          sets: ex.sets?.toString() ?? '',
           distanceKm: ex.distanceKm?.toString() ?? '',
           durationMinutes: ex.durationMinutes?.toString() ?? '',
-        );
-      }
+          isCompleted: false,
+        ),
+      );
     }
+    workoutData.upsertWorkoutFromPlan(workoutName, exercises);
 
     Navigator.push(
       context,

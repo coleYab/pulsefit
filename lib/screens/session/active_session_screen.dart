@@ -89,6 +89,11 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
 
   final Map<String, List<_SetRowState>> _setRowsByExerciseId = {};
 
+  final Map<String, TextEditingController> _distanceControllerByExerciseId =
+      {};
+  final Map<String, TextEditingController> _durationControllerByExerciseId =
+      {};
+
   bool _isRestTimerVisible = false;
 
   @override
@@ -118,6 +123,12 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
         row.weightController.dispose();
         row.repsController.dispose();
       }
+    }
+    for (final c in _distanceControllerByExerciseId.values) {
+      c.dispose();
+    }
+    for (final c in _durationControllerByExerciseId.values) {
+      c.dispose();
     }
     super.dispose();
   }
@@ -189,6 +200,53 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
       }
     }
     return null;
+  }
+
+  bool _isCardioExercise(Exercise exercise) {
+    if (exercise.distanceKm.trim().isNotEmpty) return true;
+    if (exercise.durationMinutes.trim().isNotEmpty) return true;
+
+    final catalogEx = _findCatalogExerciseByName(exercise.name);
+    if (catalogEx == null) return false;
+
+    final parts = <String>[
+      catalogEx.bodyPart,
+      catalogEx.target,
+      catalogEx.targetMuscle,
+      catalogEx.equipment,
+      catalogEx.name,
+    ].map((e) => e.toLowerCase()).join(' ');
+
+    return parts.contains('cardio') ||
+        parts.contains('aerobic') ||
+        parts.contains('run') ||
+        parts.contains('treadmill') ||
+        parts.contains('bike') ||
+        parts.contains('cycling') ||
+        parts.contains('rower') ||
+        parts.contains('jump rope');
+  }
+
+  TextEditingController _distanceControllerFor(Exercise exercise) {
+    return _distanceControllerByExerciseId.putIfAbsent(
+      exercise.id,
+      () => TextEditingController(text: exercise.distanceKm.trim()),
+    );
+  }
+
+  TextEditingController _durationControllerFor(Exercise exercise) {
+    return _durationControllerByExerciseId.putIfAbsent(
+      exercise.id,
+      () => TextEditingController(text: exercise.durationMinutes.trim()),
+    );
+  }
+
+  void _goToNextExercise({required int totalExercises}) {
+    if (_currentIndex >= totalExercises - 1) return;
+    _pageController.nextPage(
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
   }
 
   List<_SetRowState> _getOrCreateSetRows(Exercise exercise) {
@@ -378,6 +436,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
   Widget _setsTable({
     required WorkoutData workoutData,
     required Exercise exercise,
+    required bool isLastExercise,
   }) {
     final theme = Theme.of(context);
     final rows = _getOrCreateSetRows(exercise);
@@ -423,6 +482,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
               _setRow(
                 workoutData: workoutData,
                 exercise: exercise,
+                isLastExercise: isLastExercise,
                 rowIndex: i,
                 state: rows[i],
               ),
@@ -459,6 +519,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
   Widget _setRow({
     required WorkoutData workoutData,
     required Exercise exercise,
+    required bool isLastExercise,
     required int rowIndex,
     required _SetRowState state,
   }) {
@@ -511,12 +572,30 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
             child: Checkbox(
               value: state.isDone,
               onChanged: (v) {
+                final checked = v ?? false;
+                if (checked) {
+                  final weightOk = state.weightController.text.trim().isNotEmpty;
+                  final repsOk = state.repsController.text.trim().isNotEmpty;
+                  if (!weightOk || !repsOk) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Enter KG and reps before marking done.'),
+                      ),
+                    );
+                    return;
+                  }
+                }
+
                 setState(() {
-                  state.isDone = v ?? false;
+                  state.isDone = checked;
                 });
+
                 if (state.isDone) {
                   _applyLoggedSetsToWorkout(workoutData, exercise);
-                  _startRestTimer(seconds: _restPresetSeconds);
+
+                  if (!isLastExercise) {
+                    _startRestTimer(seconds: _restPresetSeconds);
+                  }
 
                   final allDone = (_setRowsByExerciseId[exercise.id] ?? const [])
                       .every((r) => r.isDone);
@@ -647,12 +726,133 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
                     _restSecondsRemaining = 0;
                     _isRestTimerVisible = false;
                   });
+
+                  final workoutData = this.context.read<WorkoutData>();
+                  final workout = workoutData.getRelevantWorkout(widget.workoutName);
+                  _goToNextExercise(totalExercises: workout.exercises.length);
                 },
                 child: const Text('Skip'),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _cardioInputs({
+    required WorkoutData workoutData,
+    required Exercise exercise,
+    required bool isLastExercise,
+  }) {
+    final theme = Theme.of(context);
+    final distanceC = _distanceControllerFor(exercise);
+    final durationC = _durationControllerFor(exercise);
+
+    void persist() {
+      workoutData.updateExercise(
+        widget.workoutName,
+        exercise.name,
+        exercise.name,
+        exercise.weight,
+        exercise.reps,
+        exercise.sets,
+        distanceKm: distanceC.text.trim(),
+        durationMinutes: durationC.text.trim(),
+      );
+    }
+
+    final doneEnabled =
+        distanceC.text.trim().isNotEmpty || durationC.text.trim().isNotEmpty;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: distanceC,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'Distance (km)',
+                    isDense: true,
+                  ),
+                  onChanged: (_) {
+                    setState(() {});
+                    persist();
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: durationC,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Duration (min)',
+                    isDense: true,
+                  ),
+                  onChanged: (_) {
+                    setState(() {});
+                    persist();
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Mark as done',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Checkbox(
+                value: exercise.isCompleted,
+                onChanged: (v) {
+                  final checked = v ?? false;
+
+                  if (checked) {
+                    if (!doneEnabled) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Enter distance or duration before marking done.',
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+                  }
+
+                  persist();
+
+                  if (checked != exercise.isCompleted) {
+                    workoutData.checkOffExercise(widget.workoutName, exercise.name);
+                  }
+
+                  if (checked && !isLastExercise) {
+                    _startRestTimer(seconds: _restPresetSeconds);
+                  }
+
+                  setState(() {});
+                },
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -810,6 +1010,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
                         itemBuilder: (context, index) {
                           final ex = exercises[index];
                           _getOrCreateSetRows(ex);
+                          final isLastExercise = index == exercises.length - 1;
+                          final isCardio = _isCardioExercise(ex);
 
                           return SingleChildScrollView(
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 140),
@@ -825,7 +1027,18 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
                                 const SizedBox(height: 12),
                                 _exercisePreview(context, ex),
                                 const SizedBox(height: 16),
-                                _setsTable(workoutData: workoutData, exercise: ex),
+                                if (isCardio)
+                                  _cardioInputs(
+                                    workoutData: workoutData,
+                                    exercise: ex,
+                                    isLastExercise: isLastExercise,
+                                  )
+                                else
+                                  _setsTable(
+                                    workoutData: workoutData,
+                                    exercise: ex,
+                                    isLastExercise: isLastExercise,
+                                  ),
                               ],
                             ),
                           );
