@@ -182,6 +182,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
       weightController.text,
       repsController.text,
       setsController.text,
+      exerciseId: _selectedExercise?.id,
       distanceKm: distanceKm,
       durationMinutes: durationController.text,
     );

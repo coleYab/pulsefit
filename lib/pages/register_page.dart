@@ -69,6 +69,9 @@ class _RegisterPageState extends State<RegisterPage> {
       } catch (_) {
         // ignore
       }
+
+      if (!mounted) return;
+      context.go('/home');
     } on FirebaseAuthException catch (e) {
       setState(() => _error = e.message ?? e.code);
     } catch (e) {

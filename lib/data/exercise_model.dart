@@ -125,7 +125,7 @@ class Exercise {
     final uri = Uri.tryParse(trimmed);
     if (uri != null && uri.hasScheme) return trimmed;
 
-    return 'https://${trimmed.replaceFirst(RegExp(r'^/+'), '')}';
+    return 'http://${trimmed.replaceFirst(RegExp(r'^/+'), '')}';
   }
 
   String rapidApiImageUrl({int resolution = 180}) {

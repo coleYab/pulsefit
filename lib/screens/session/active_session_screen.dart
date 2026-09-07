@@ -22,7 +22,22 @@ class _ActiveSessionGifUrlCache {
   }) {
     final id = exercise.id;
     final cached = _urlByExerciseId[id];
+
+    // Prefer the RapidAPI image proxy when credentials exist.
+    // This matches the behavior used elsewhere (e.g. exercise detail) and is
+    // more reliable than direct ExerciseDB GIF hosts (often HTTP-only).
+    final apiKey = dotenv.env['RAPIDAPI_KEY'] ?? '';
+    final normalizedNow = apiKey.trim().isNotEmpty
+        ? exercise.rapidApiImageUrl(resolution: resolution)
+        : exercise.safeGifUrl.trim();
+
     if (cached != null && cached.trim().isNotEmpty) {
+      // If the normalization logic changed (or we previously cached a bad URL),
+      // prefer the newly computed URL.
+      if (normalizedNow.isNotEmpty && cached.trim() != normalizedNow) {
+        _urlByExerciseId[id] = normalizedNow;
+        return Future.value(normalizedNow);
+      }
       return Future.value(cached);
     }
 
@@ -30,15 +45,7 @@ class _ActiveSessionGifUrlCache {
     if (inflight != null) return inflight;
 
     final future = Future<String>(() {
-      final rawUrl = exercise.safeGifUrl.trim();
-      final uri = Uri.tryParse(rawUrl);
-      final normalized = rawUrl.isEmpty
-          ? ''
-          : ((uri != null && uri.hasScheme)
-              ? rawUrl
-              : 'https://${rawUrl.replaceFirst(RegExp(r'^/+'), '')}');
-
-      if (normalized.isNotEmpty) return normalized;
+      if (normalizedNow.isNotEmpty) return normalizedNow;
       return '';
     });
 
@@ -188,6 +195,14 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
     final needle = name.trim().toLowerCase();
     if (needle.isEmpty) return null;
 
+    Set<String> tokenize(String input) {
+      return input
+          .toLowerCase()
+          .split(RegExp(r'[^a-z0-9]+'))
+          .where((t) => t.isNotEmpty)
+          .toSet();
+    }
+
     for (final ex in _exerciseCatalog) {
       final candidate = ex.displayName.trim().toLowerCase();
       if (candidate == needle) return ex;
@@ -199,14 +214,62 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
         return ex;
       }
     }
+
+    final needleTokens = tokenize(needle);
+    if (needleTokens.isEmpty) return null;
+
+    catalog.Exercise? best;
+    double bestScore = 0;
+
+    for (final ex in _exerciseCatalog) {
+      final candidateTokens = tokenize(ex.displayName);
+      if (candidateTokens.isEmpty) continue;
+
+      final common = needleTokens.intersection(candidateTokens).length;
+      if (common == 0) continue;
+
+      // Prefer candidates that cover most of their own tokens and most
+      // of the query tokens (helps with noisy names from old sessions).
+      final coverageCandidate = common / candidateTokens.length;
+      final coverageNeedle = common / needleTokens.length;
+      final score = (coverageCandidate * 0.7) + (coverageNeedle * 0.3);
+
+      if (score > bestScore) {
+        bestScore = score;
+        best = ex;
+      }
+    }
+
+    // Guard against weak accidental matches.
+    if (bestScore >= 0.45) {
+      return best;
+    }
     return null;
+  }
+
+  bool _looksLikeExerciseDbId(String id) {
+    final trimmed = id.trim();
+    if (trimmed.isEmpty) return false;
+    return RegExp(r'^\d+$').hasMatch(trimmed);
+  }
+
+  catalog.Exercise? _findCatalogExercise(Exercise exercise) {
+    final workoutExerciseId = exercise.id.trim();
+    if (workoutExerciseId.isNotEmpty) {
+      for (final ex in _exerciseCatalog) {
+        if (ex.id.trim() == workoutExerciseId) {
+          return ex;
+        }
+      }
+    }
+    return _findCatalogExerciseByName(exercise.name);
   }
 
   bool _isCardioExercise(Exercise exercise) {
     if (exercise.distanceKm.trim().isNotEmpty) return true;
     if (exercise.durationMinutes.trim().isNotEmpty) return true;
 
-    final catalogEx = _findCatalogExerciseByName(exercise.name);
+    final catalogEx = _findCatalogExercise(exercise);
     if (catalogEx == null) return false;
 
     final parts = <String>[
@@ -323,10 +386,143 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
 
   Widget _exercisePreview(BuildContext context, Exercise exercise) {
     final theme = Theme.of(context);
-    final catalogEx = _findCatalogExerciseByName(exercise.name);
+    final catalogEx = _findCatalogExercise(exercise);
     final containerColor = theme.colorScheme.surfaceContainerHighest;
 
     if (catalogEx == null) {
+      if (_looksLikeExerciseDbId(exercise.id)) {
+        return FutureBuilder<catalog.Exercise>(
+          future: _exerciseRepository.getExerciseDetailsById(exercise.id),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return Container(
+                height: 240,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: containerColor,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: const Center(
+                  child: SizedBox(
+                    width: 26,
+                    height: 26,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              );
+            }
+
+            final fetched = snapshot.data;
+            if (fetched == null) {
+              return Container(
+                height: 240,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: containerColor,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Center(
+                  child: Icon(
+                    Icons.fitness_center,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                    size: 38,
+                  ),
+                ),
+              );
+            }
+
+            return FutureBuilder<String>(
+              future: _ActiveSessionGifUrlCache.getOrResolve(exercise: fetched),
+              builder: (context, gifSnap) {
+                if (gifSnap.connectionState == ConnectionState.waiting) {
+                  return Container(
+                    height: 240,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: containerColor,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: const Center(
+                      child: SizedBox(
+                        width: 26,
+                        height: 26,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  );
+                }
+
+                final url = (gifSnap.data ?? '').trim();
+                if (url.isEmpty) {
+                  return Container(
+                    height: 240,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: containerColor,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Center(
+                      child: Icon(
+                        Icons.fitness_center,
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                        size: 38,
+                      ),
+                    ),
+                  );
+                }
+
+                final apiKey = dotenv.env['RAPIDAPI_KEY'] ?? '';
+                final host = dotenv.env['RAPIDAPI_HOST'] ?? 'exercisedb.p.rapidapi.com';
+
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: CachedNetworkImage(
+                    imageUrl: url,
+                    fit: BoxFit.cover,
+                    width: double.infinity,
+                    height: 240,
+                    httpHeaders: {
+                      'X-RapidAPI-Key': apiKey,
+                      'X-RapidAPI-Host': host,
+                    },
+                    placeholder: (context, _) => Container(
+                      height: 240,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: containerColor,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: const Center(
+                        child: SizedBox(
+                          width: 26,
+                          height: 26,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      ),
+                    ),
+                    errorWidget: (context, _, __) => Container(
+                      height: 240,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: containerColor,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Center(
+                        child: Icon(
+                          Icons.fitness_center,
+                          color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                          size: 38,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        );
+      }
+
       return Container(
         height: 240,
         width: double.infinity,
@@ -384,6 +580,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
           );
         }
 
+        final apiKey = dotenv.env['RAPIDAPI_KEY'] ?? '';
+        final host = dotenv.env['RAPIDAPI_HOST'] ?? 'exercisedb.p.rapidapi.com';
+        final bool isRapidProxy = url.contains('exercisedb.p.rapidapi.com/image');
+
         return ClipRRect(
           borderRadius: BorderRadius.circular(18),
           child: SizedBox(
@@ -391,10 +591,15 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
             width: double.infinity,
             child: CachedNetworkImage(
               imageUrl: url,
-              httpHeaders: const {
-                'Accept': 'image/*',
-                'User-Agent': 'Mozilla/5.0',
-              },
+              httpHeaders: isRapidProxy
+                  ? {
+                      'X-RapidAPI-Key': apiKey,
+                      'X-RapidAPI-Host': host,
+                    }
+                  : const {
+                      'Accept': 'image/*',
+                      'User-Agent': 'Mozilla/5.0',
+                    },
               fit: BoxFit.cover,
               placeholder: (context, _) => Container(
                 color: containerColor,
@@ -406,16 +611,20 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen>
                   ),
                 ),
               ),
-              errorWidget: (context, _, __) => Container(
-                color: containerColor,
-                child: Center(
-                  child: Icon(
-                    Icons.broken_image_outlined,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
-                    size: 34,
+              errorWidget: (context, _, error) {
+                debugPrint('[ActiveSession] GIF failed to load: $url');
+                debugPrint('[ActiveSession] GIF error: $error');
+                return Container(
+                  color: containerColor,
+                  child: Center(
+                    child: Icon(
+                      Icons.broken_image_outlined,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+                      size: 34,
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ),
         );

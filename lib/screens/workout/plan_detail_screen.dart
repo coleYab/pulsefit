@@ -313,7 +313,7 @@ class _PlanDetailScreenState extends State<PlanDetailScreen> {
                             ? ''
                             : ((uri != null && uri.hasScheme)
                                 ? rawGifUrl
-                                : 'https://${rawGifUrl.replaceFirst(RegExp(r'^/+'), '')}');
+                                : 'http://${rawGifUrl.replaceFirst(RegExp(r'^/+'), '')}');
                         final bool showGif = gifUrl.isNotEmpty;
 
                         return Container(

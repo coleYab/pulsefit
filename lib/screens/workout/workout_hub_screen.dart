@@ -381,6 +381,7 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen>
                                       pex.weight?.toString() ?? '',
                                       pex.reps?.toString() ?? '',
                                       pex.sets?.toString() ?? '',
+                                      exerciseId: pex.exerciseId,
                                       distanceKm: pex.distanceKm?.toString() ?? '',
                                       durationMinutes:
                                           pex.durationMinutes?.toString() ?? '',

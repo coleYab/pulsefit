@@ -419,6 +419,7 @@ class _ExerciseDetailPageState extends State<ExerciseDetailPage> {
             details.weight?.toString() ?? '',
             details.reps?.toString() ?? '',
             details.sets?.toString() ?? '',
+            exerciseId: widget.exercise.id,
             distanceKm: details.distanceKm?.toString() ?? '',
             durationMinutes: details.durationMinutes?.toString() ?? '',
           );

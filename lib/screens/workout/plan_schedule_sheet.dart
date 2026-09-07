@@ -193,30 +193,47 @@ class _PlanScheduleSheetState extends State<PlanScheduleSheet> {
     });
 
     try {
-      await widget.onSave(
-        repeat: _repeat,
-        date: _date,
-        weekdays: _weekdays,
-        time: _time,
-        sendReminder: _sendReminder,
-        reminderMinutesBefore: _reminderMinutesBefore,
-      );
-      final pending = await NotificationService().pendingRequests();
-      debugPrint('PlanScheduleSheet: pending notifications=${pending.length}');
-      for (final p in pending.take(8)) {
-        debugPrint(
-          'PlanScheduleSheet: pending id=${p.id} title=${p.title} body=${p.body}',
+      try {
+        await widget.onSave(
+          repeat: _repeat,
+          date: _date,
+          weekdays: _weekdays,
+          time: _time,
+          sendReminder: _sendReminder,
+          reminderMinutesBefore: _reminderMinutesBefore,
         );
+      } catch (_) {
+        if (!mounted) return;
+        rootMessenger.showSnackBar(
+          const SnackBar(content: Text('Failed to save schedule.')),
+        );
+        return;
       }
+
+      int? pendingCount;
+      try {
+        final pending = await NotificationService().pendingRequests();
+        pendingCount = pending.length;
+        debugPrint('PlanScheduleSheet: pending notifications=${pending.length}');
+        for (final p in pending.take(8)) {
+          debugPrint(
+            'PlanScheduleSheet: pending id=${p.id} title=${p.title} body=${p.body}',
+          );
+        }
+      } catch (e) {
+        debugPrint('PlanScheduleSheet: pending requests read failed: $e');
+      }
+
       if (!mounted) return;
       await _closeSheet();
       rootMessenger.showSnackBar(
-        SnackBar(content: Text('Schedule saved (${pending.length} scheduled).')),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      rootMessenger.showSnackBar(
-        const SnackBar(content: Text('Failed to save schedule.')),
+        SnackBar(
+          content: Text(
+            pendingCount == null
+                ? 'Schedule saved.'
+                : 'Schedule saved (${pendingCount} scheduled).',
+          ),
+        ),
       );
     } finally {
       if (mounted) {

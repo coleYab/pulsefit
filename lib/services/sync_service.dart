@@ -343,6 +343,10 @@ class SyncService {
       remoteSessions.add(data);
     }
 
+    debugPrint(
+      'SyncService: sessions remote=${remoteSessions.length} local=${localList.length}',
+    );
+
     Map<String, Map<String, dynamic>> byId(List list) {
       final out = <String, Map<String, dynamic>>{};
       for (final item in list) {
@@ -367,6 +371,8 @@ class SyncService {
       for (final e in localById.entries)
         if (!remoteById.containsKey(e.key)) e.value,
     ];
+
+    debugPrint('SyncService: sessions merged=${merged.length}');
 
     if (merged.isNotEmpty) {
       await box.put(_sessionsKey, merged);

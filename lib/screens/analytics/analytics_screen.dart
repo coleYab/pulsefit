@@ -516,10 +516,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             const SizedBox(height: 16),
             _buildSummarySection(_selectedDay, sessionsForSelectedDay),
             const SizedBox(height: 18),
-            const Text(
+            Text(
               'Muscle balance',
               style: TextStyle(
-                color: Colors.white,
+                color: Theme.of(context).colorScheme.onSurface,
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
               ),
@@ -530,10 +530,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               child: _MuscleBalanceRadarChart(sessionHistory: sessionHistory),
             ),
             const SizedBox(height: 18),
-            const Text(
+            Text(
               '1RM progress',
               style: TextStyle(
-                color: Colors.white,
+                color: Theme.of(context).colorScheme.onSurface,
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
               ),
@@ -544,10 +544,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               child: _OneRmProgressLineChart(sessionHistory: sessionHistory),
             ),
             const SizedBox(height: 18),
-            const Text(
+            Text(
               'Weekly volume (kg)',
               style: TextStyle(
-                color: Colors.white,
+                color: Theme.of(context).colorScheme.onSurface,
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
               ),
@@ -584,8 +584,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         children: [
           Text(
             dateLabel,
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface,
               fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
@@ -616,8 +616,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       children: [
         Text(
           dateLabel,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
             fontSize: 14,
             fontWeight: FontWeight.w600,
           ),

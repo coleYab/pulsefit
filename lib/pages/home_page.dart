@@ -222,8 +222,7 @@ class _HomePageState extends State<HomePage> {
             );
           },
         );
-      },
-    );
+    }
   }
 
   Widget _buildMyPlans(List<Exercise> allExercises) {

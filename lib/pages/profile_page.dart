@@ -14,6 +14,7 @@ import 'package:gym_app/data/app_settings_repository.dart';
 import 'package:gym_app/core/onboarding/tour_targets.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:gym_app/pages/workout_progress_page.dart';
 
 class ProfilePage extends StatefulWidget {
   final bool showScaffold;
@@ -200,6 +201,40 @@ class _ProfilePageState extends State<ProfilePage> {
               ],
             );
           },
+        );
+      },
+    );
+
+    return result ?? false;
+  }
+
+  Future<bool> _confirmEnableHealthSyncSetup() async {
+    final platform = Theme.of(context).platform;
+    if (platform == TargetPlatform.iOS) {
+      return true;
+    }
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Before connecting Health App Sync'),
+          content: const Text(
+            'To sync activity into PulseFit:\n\n'
+            '1. Install Health Connect\n'
+            '2. Enable Samsung Health -> Health Connect sync\n'
+            '3. Allow PulseFit access when prompted',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Continue'),
+            ),
+          ],
         );
       },
     );
@@ -849,6 +884,10 @@ class _ProfilePageState extends State<ProfilePage> {
                               return;
                             }
 
+                            final proceed = await _confirmEnableHealthSyncSetup();
+                            if (!mounted) return;
+                            if (!proceed) return;
+
                             setState(() {
                               _toggleBusy = true;
                               _healthAppSyncEnabled = true;
@@ -899,7 +938,13 @@ class _ProfilePageState extends State<ProfilePage> {
                         _menuItem(
                           icon: Icons.bar_chart,
                           title: 'Workout Progress',
-                          onTap: () {},
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const WorkoutProgressPage(),
+                              ),
+                            );
+                          },
                         ),
                       ],
                     ),

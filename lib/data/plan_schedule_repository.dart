@@ -97,6 +97,46 @@ class PlanScheduleRepository {
 
       final offset = Duration(minutes: schedule.reminderMinutesBefore);
 
+      String motivationalLine(String name) {
+        final lower = name.toLowerCase();
+        if (lower.contains('leg')) return 'Strong legs, strong life.';
+        if (lower.contains('chest')) return 'Own the press. Control the tempo.';
+        if (lower.contains('back')) return 'Pull with purpose. Squeeze the reps.';
+        if (lower.contains('shoulder')) return 'Stand tall. Smooth reps, full range.';
+        if (lower.contains('arm') || lower.contains('bicep') || lower.contains('tricep')) {
+          return 'Chase the pump—clean reps beat heavy ego.';
+        }
+        if (lower.contains('core') || lower.contains('abs')) {
+          return 'Brace, breathe, repeat.';
+        }
+        if (lower.contains('cardio') || lower.contains('run') || lower.contains('hiit')) {
+          return 'Start easy, finish strong.';
+        }
+        return 'Consistency beats motivation.';
+      }
+
+      String reminderTitle() {
+        final mins = offset.inMinutes;
+        return mins <= 0
+            ? 'Workout time • $planName'
+            : 'Workout in $mins min • $planName';
+      }
+
+      String reminderBody() {
+        final mins = offset.inMinutes;
+        final lead = mins <= 0
+            ? 'Open PulseFit and start now.'
+            : 'Get ready—your session starts soon.';
+        return '${motivationalLine(planName)}\n$lead';
+      }
+
+      String formatTime12h({required int hour, required int minute}) {
+        final h = hour % 12 == 0 ? 12 : hour % 12;
+        final ampm = hour >= 12 ? 'PM' : 'AM';
+        final mm = minute.toString().padLeft(2, '0');
+        return '$h:$mm $ampm';
+      }
+
       tz.TZDateTime exactDateTime(DateTime d) {
         return tz.TZDateTime(
           tz.local,
@@ -113,6 +153,11 @@ class PlanScheduleRepository {
         final pre = exact.subtract(offset);
         final now = tz.TZDateTime.now(tz.local);
 
+        final startTimeLabel = formatTime12h(
+          hour: schedule.hour,
+          minute: schedule.minute,
+        );
+
         final dateStr =
             '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
@@ -120,10 +165,8 @@ class PlanScheduleRepository {
           await NotificationService().scheduleOneTimeNotification(
             id: _preNotificationId(schedule.planId, dateStr),
             dateTime: pre,
-            title: 'Workout reminder',
-            body: offset.inMinutes <= 0
-                ? planName
-                : 'In ${offset.inMinutes} min • $planName',
+            title: reminderTitle(),
+            body: '${reminderBody()}\nStarts at $startTimeLabel',
             payload: '/notifications',
           );
         }
@@ -134,8 +177,8 @@ class PlanScheduleRepository {
           await NotificationService().scheduleOneTimeNotification(
             id: _exactNotificationId(schedule.planId, dateStr),
             dateTime: exact,
-            title: 'Workout time',
-            body: planName,
+            title: 'Workout time • $planName',
+            body: 'Starts now • $startTimeLabel',
             payload: '/notifications',
           );
         }
@@ -152,11 +195,28 @@ class PlanScheduleRepository {
         return;
       }
 
+      if (schedule.repeat == 'daily') {
+        await NotificationService().scheduleDailyNotification(
+          id: _dailyNotificationId(schedule.planId),
+          time: TimeOfDay(hour: schedule.hour, minute: schedule.minute),
+          title: reminderTitle(),
+          body: reminderBody(),
+          payload: '/notifications',
+        );
+
+        await NotificationService().showInstantNotification(
+          id: _saveConfirmId(schedule.planId),
+          title: 'Reminder saved',
+          body: 'Daily • $planName',
+          payload: '/notifications',
+          type: 'system',
+        );
+        return;
+      }
+
       // Repeating plans should use recurring weekly alarms for each selected day.
       // This matches routine expectations and avoids scheduling dozens of one-time entries.
-      final weekdays = schedule.repeat == 'daily'
-          ? List<int>.generate(7, (i) => i + 1)
-          : schedule.weekdays;
+      final weekdays = schedule.weekdays;
 
       if (weekdays.isEmpty) return;
 
@@ -170,13 +230,21 @@ class PlanScheduleRepository {
           id: _notificationId(schedule.planId, weekday),
           weekday: adjusted.weekday,
           time: adjusted.time,
-          title: 'Workout reminder',
-          body: offset.inMinutes <= 0
-              ? planName
-              : 'In ${offset.inMinutes} min • $planName',
+          title: reminderTitle(),
+          body: reminderBody(),
           payload: '/notifications',
         );
       }
+
+      await NotificationService().showInstantNotification(
+        id: _saveConfirmId(schedule.planId),
+        title: 'Reminder saved',
+        body: schedule.weekdays.isEmpty
+            ? planName
+            : 'Weekly • $planName',
+        payload: '/notifications',
+        type: 'system',
+      );
     } catch (_) {
       // ignore notification errors
     }
@@ -197,6 +265,8 @@ class PlanScheduleRepository {
   }
 
   Future<void> _cancelNotificationsForPlan(String planId) async {
+    await NotificationService().cancel(_dailyNotificationId(planId));
+    await NotificationService().cancel(_saveConfirmId(planId));
     for (int weekday = 1; weekday <= 7; weekday++) {
       await NotificationService().cancel(_notificationId(planId, weekday));
     }
@@ -248,6 +318,17 @@ class PlanScheduleRepository {
   int _notificationId(String planId, int weekday) {
     final base = _stableHash32(planId) % 100000;
     return base * 10 + weekday;
+  }
+
+  int _dailyNotificationId(String planId) {
+    // Separate range from weekday ids.
+    final base = _stableHash32('$planId|daily') % 800000;
+    return 100000 + base;
+  }
+
+  int _saveConfirmId(String planId) {
+    final base = _stableHash32('$planId|saved') % 800000;
+    return 200000 + base;
   }
 
   int _oneTimeNotificationId(String planId, String dateStr) {

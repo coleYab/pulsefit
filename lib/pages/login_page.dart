@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:gym_app/pages/register_page.dart';
 import 'package:gym_app/widgets/auth_loading_view.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -135,6 +136,9 @@ class _LoginPageState extends State<LoginPage> {
       } catch (_) {
         // ignore
       }
+
+      if (!mounted) return;
+      context.go('/home');
     } on FirebaseAuthException catch (e) {
       setState(() => _error = e.message ?? e.code);
     } catch (e) {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:gym_app/models/exercise.dart';
 import 'package:gym_app/models/workout.dart';
@@ -17,7 +19,7 @@ class WorkoutData extends ChangeNotifier {
 
   String _generateExerciseId(String workoutName, String exerciseName) {
     final timestamp = DateTime.now().microsecondsSinceEpoch;
-    return '${workoutName}_$exerciseName",$timestamp';
+    return '${workoutName}_${exerciseName}_$timestamp';
   }
 
   void _loadData() {
@@ -293,6 +295,7 @@ class WorkoutData extends ChangeNotifier {
     String reps,
     String sets,
     {
+    String? exerciseId,
     String distanceKm = '',
     String durationMinutes = '',
   }
@@ -309,7 +312,9 @@ class WorkoutData extends ChangeNotifier {
 
     relevantWorkout.exercises.add(
       Exercise(
-        id: _generateExerciseId(workoutName, exerciseName),
+        id: (exerciseId != null && exerciseId.trim().isNotEmpty)
+            ? exerciseId.trim()
+            : _generateExerciseId(workoutName, exerciseName),
         name: exerciseName,
         weight: weight,
         reps: reps,
@@ -391,12 +396,12 @@ class WorkoutData extends ChangeNotifier {
     _markWorkoutCompletedForDate(workoutName, effectiveDate);
     notifyListeners();
 
-    try {
-      // Best-effort: fire-and-forget sync of the newly created session.
-      SyncService().pushSession(entry);
-    } catch (_) {
-      // ignore sync errors
-    }
+    // Best-effort: push session to Firestore.
+    // IMPORTANT: not awaiting means try/catch won't capture async failures.
+    // Use catchError so failures don't crash and offline queue logic can run.
+    unawaited(
+      SyncService().pushSession(entry).catchError((_) {}),
+    );
 
     return entry;
   }

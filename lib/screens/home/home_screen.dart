@@ -288,49 +288,205 @@ class _ActivityProgressCard extends StatefulWidget {
   State<_ActivityProgressCard> createState() => _ActivityProgressCardState();
 }
 
-class _ActivityProgressCardState extends State<_ActivityProgressCard> {
-  final List<int> _showingTooltipOnSpots = [21];
+class _ActivityProgressCardState extends State<_ActivityProgressCard>
+    with WidgetsBindingObserver {
+  final Health _health = Health();
+  final AppSettingsRepository _settingsRepository = AppSettingsRepository();
+  final List<int> _showingTooltipOnSpots = [0];
   final List<int> _showingWorkoutTooltipOnSpots = [6];
+  bool _configured = false;
+  bool _loadingDistance = true;
+  String? _distanceError;
+  List<FlSpot> _distanceSpots = List<FlSpot>.generate(
+    24,
+    (i) => FlSpot(i.toDouble(), 0),
+  );
+  List<int> _stepsByHour = List<int>.filled(24, 0);
+  int _peakHour = 0;
+  double _peakKm = 0;
 
-  List<FlSpot> get _allSpots => const [
-        FlSpot(0, 20),
-        FlSpot(1, 25),
-        FlSpot(2, 40),
-        FlSpot(3, 50),
-        FlSpot(4, 35),
-        FlSpot(5, 40),
-        FlSpot(6, 30),
-        FlSpot(7, 20),
-        FlSpot(8, 25),
-        FlSpot(9, 40),
-        FlSpot(10, 50),
-        FlSpot(11, 35),
-        FlSpot(12, 50),
-        FlSpot(13, 60),
-        FlSpot(14, 40),
-        FlSpot(15, 50),
-        FlSpot(16, 20),
-        FlSpot(17, 25),
-        FlSpot(18, 40),
-        FlSpot(19, 50),
-        FlSpot(20, 35),
-        FlSpot(21, 80),
-        FlSpot(22, 30),
-        FlSpot(23, 20),
-        FlSpot(24, 25),
-        FlSpot(25, 40),
-        FlSpot(26, 50),
-        FlSpot(27, 35),
-        FlSpot(28, 50),
-        FlSpot(29, 60),
-        FlSpot(30, 40),
-      ];
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _loadDistanceDataForToday();
+  }
 
-  int _selectedBpm() {
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _loadDistanceDataForToday();
+    }
+  }
+
+  double? _healthValueToDouble(HealthValue value) {
+    if (value is NumericHealthValue) {
+      return value.numericValue.toDouble();
+    }
+    return double.tryParse(value.toString());
+  }
+
+  Future<bool> _ensureHealthConnectReady() async {
+    if (kIsWeb || Theme.of(context).platform != TargetPlatform.android) {
+      return true;
+    }
+    final status = await _health.getHealthConnectSdkStatus();
+    return status == HealthConnectSdkStatus.sdkAvailable;
+  }
+
+  Future<void> _loadDistanceDataForToday() async {
+    if (!mounted) return;
+    setState(() {
+      _loadingDistance = true;
+      _distanceError = null;
+    });
+
+    final now = DateTime.now();
+    final dayStart = DateTime(now.year, now.month, now.day);
+    final dayEnd = now;
+    final distanceMetersByHour = List<double>.filled(24, 0);
+    final stepsByHour = List<int>.filled(24, 0);
+
+    try {
+      final enabled = await _settingsRepository.getHealthSyncEnabled();
+      if (!mounted) return;
+      if (!enabled) {
+        setState(() {
+          _distanceSpots = List<FlSpot>.generate(
+            24,
+            (i) => FlSpot(i.toDouble(), 0),
+          );
+          _stepsByHour = stepsByHour;
+          _peakHour = 0;
+          _peakKm = 0;
+          _loadingDistance = false;
+        });
+        return;
+      }
+
+      if (!_configured) {
+        await _health.configure();
+        _configured = true;
+      }
+
+      final hcReady = await _ensureHealthConnectReady();
+      if (!hcReady) {
+        setState(() {
+          _distanceError = 'Install or update Health Connect to load distance.';
+          _loadingDistance = false;
+        });
+        return;
+      }
+
+      final read = HealthDataAccess.READ;
+      final hasStepsPerm = await _health.hasPermissions(
+            const [HealthDataType.STEPS],
+            permissions: [read],
+          ) ??
+          false;
+      final hasDistanceDeltaPerm = await _health.hasPermissions(
+            const [HealthDataType.DISTANCE_DELTA],
+            permissions: [read],
+          ) ??
+          false;
+      final hasWalkRunDistancePerm = await _health.hasPermissions(
+            const [HealthDataType.DISTANCE_WALKING_RUNNING],
+            permissions: [read],
+          ) ??
+          false;
+
+      if (!hasStepsPerm || (!hasDistanceDeltaPerm && !hasWalkRunDistancePerm)) {
+        setState(() {
+          _distanceError =
+              'Health data access is not granted. Enable it in Profile > Health App Sync.';
+          _loadingDistance = false;
+        });
+        return;
+      }
+
+      final distanceTypes = hasDistanceDeltaPerm
+          ? const [HealthDataType.DISTANCE_DELTA]
+          : const [
+              HealthDataType.DISTANCE_WALKING_RUNNING,
+              HealthDataType.DISTANCE_CYCLING,
+              HealthDataType.DISTANCE_SWIMMING,
+            ];
+
+      final distancePoints = await _health.getHealthDataFromTypes(
+        startTime: dayStart,
+        endTime: dayEnd,
+        types: distanceTypes,
+      );
+      final stepPoints = await _health.getHealthDataFromTypes(
+        startTime: dayStart,
+        endTime: dayEnd,
+        types: const [HealthDataType.STEPS],
+      );
+
+      for (final p in distancePoints) {
+        final meters = _healthValueToDouble(p.value);
+        if (meters == null || meters <= 0) continue;
+        final hour = p.dateFrom.toLocal().hour.clamp(0, 23);
+        distanceMetersByHour[hour] += meters;
+      }
+      for (final p in stepPoints) {
+        final count = _healthValueToDouble(p.value);
+        if (count == null || count <= 0) continue;
+        final hour = p.dateFrom.toLocal().hour.clamp(0, 23);
+        stepsByHour[hour] += count.round();
+      }
+
+      final spots = List<FlSpot>.generate(24, (i) {
+        final km = distanceMetersByHour[i] / 1000.0;
+        return FlSpot(i.toDouble(), km);
+      });
+
+      int peakHour = 0;
+      double peakKm = 0;
+      for (int i = 0; i < spots.length; i++) {
+        if (spots[i].y > peakKm) {
+          peakKm = spots[i].y;
+          peakHour = i;
+        }
+      }
+
+      setState(() {
+        _distanceSpots = spots;
+        _stepsByHour = stepsByHour;
+        _peakHour = peakHour;
+        _peakKm = peakKm;
+        _showingTooltipOnSpots
+          ..clear()
+          ..add(peakHour);
+        _loadingDistance = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _distanceError = 'Unable to load distance data right now.';
+        _loadingDistance = false;
+      });
+    }
+  }
+
+  double _selectedDistanceKm() {
     if (_showingTooltipOnSpots.isEmpty) return 0;
     final idx = _showingTooltipOnSpots.first;
-    if (idx < 0 || idx >= _allSpots.length) return 0;
-    return _allSpots[idx].y.round();
+    if (idx < 0 || idx >= _distanceSpots.length) return 0;
+    return _distanceSpots[idx].y;
+  }
+
+  int _selectedHourSteps() {
+    if (_showingTooltipOnSpots.isEmpty) return 0;
+    final idx = _showingTooltipOnSpots.first;
+    if (idx < 0 || idx >= _stepsByHour.length) return 0;
+    return _stepsByHour[idx];
   }
 
   bool _isSameDay(DateTime a, DateTime b) {
@@ -387,7 +543,7 @@ class _ActivityProgressCardState extends State<_ActivityProgressCard> {
     final lineBarsData = [
       LineChartBarData(
         showingIndicators: _showingTooltipOnSpots,
-        spots: _allSpots,
+        spots: _distanceSpots,
         isCurved: false,
         barWidth: 3,
         belowBarData: BarAreaData(
@@ -412,7 +568,20 @@ class _ActivityProgressCardState extends State<_ActivityProgressCard> {
     ];
 
     final tooltipsOnBar = lineBarsData[0];
-    final bpm = _selectedBpm();
+    final selectedDistanceKm = _selectedDistanceKm();
+    final selectedHourSteps = _selectedHourSteps();
+    final selectedHour = _showingTooltipOnSpots.isEmpty
+        ? DateTime.now().hour
+        : _showingTooltipOnSpots.first.clamp(0, 23);
+    final peakLabel =
+        '${_peakHour.toString().padLeft(2, '0')}:00 • ${_peakKm.toStringAsFixed(2)} km';
+    final double maxDistanceY = _distanceSpots.isEmpty
+        ? 1
+        : (_distanceSpots
+                    .map((e) => e.y)
+                    .reduce((a, b) => a > b ? a : b) +
+                0.5)
+            .clamp(1, 30);
 
     final workoutSpots = _workoutDurationSpots();
     final workoutMinutes = _selectedWorkoutMinutes(workoutSpots);
@@ -456,7 +625,7 @@ class _ActivityProgressCardState extends State<_ActivityProgressCard> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Heart Rate',
+                        'Distance (24h)',
                         style: TextStyle(
                           color: onSurface.withValues(alpha: 0.75),
                           fontSize: 13,
@@ -479,12 +648,27 @@ class _ActivityProgressCardState extends State<_ActivityProgressCard> {
                           );
                         },
                         child: Text(
-                          bpm == 0 ? '-- BPM' : '$bpm BPM',
+                          _loadingDistance
+                              ? 'Loading...'
+                              : '${selectedDistanceKm.toStringAsFixed(2)} km',
                           style: TextStyle(
                             color: Colors.white.withAlpha(180),
                             fontWeight: FontWeight.w800,
                             fontSize: 18,
                           ),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _loadingDistance
+                            ? 'Reading Samsung Health via Health Connect'
+                            : (_distanceError != null
+                                ? _distanceError!
+                                : 'Peak: $peakLabel'),
+                        style: TextStyle(
+                          color: onSurface.withValues(alpha: 0.65),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
@@ -555,7 +739,7 @@ class _ActivityProgressCardState extends State<_ActivityProgressCard> {
                           getTooltipItems: (List<LineBarSpot> lineBarsSpot) {
                             return lineBarsSpot.map((lineBarSpot) {
                               return LineTooltipItem(
-                                '${lineBarSpot.x.toInt()} mins ago',
+                                '${lineBarSpot.x.toInt().toString().padLeft(2, '0')}:00\n${_stepsByHour[lineBarSpot.x.toInt()].toString()} steps',
                                 const TextStyle(
                                   color: Colors.white,
                                   fontSize: 10,
@@ -568,7 +752,7 @@ class _ActivityProgressCardState extends State<_ActivityProgressCard> {
                       ),
                       lineBarsData: lineBarsData,
                       minY: 0,
-                      maxY: 130,
+                      maxY: maxDistanceY,
                       titlesData: const FlTitlesData(show: false),
                       gridData: const FlGridData(show: false),
                       borderData: FlBorderData(
@@ -578,6 +762,33 @@ class _ActivityProgressCardState extends State<_ActivityProgressCard> {
                     ),
                   ),
                 ),
+                if (!_loadingDistance)
+                  Positioned(
+                    right: 16,
+                    top: 16,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color:
+                              theme.colorScheme.primary.withValues(alpha: 0.28),
+                        ),
+                      ),
+                      child: Text(
+                        '${selectedHour.toString().padLeft(2, '0')}:00 • $selectedHourSteps steps',
+                        style: TextStyle(
+                          color: theme.colorScheme.primary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -1730,6 +1941,7 @@ class _ActivityPulse extends StatefulWidget {
 
 class _ActivityPulseState extends State<_ActivityPulse>
     with WidgetsBindingObserver {
+  static const String _settingsBoxName = 'settings_box';
   final Health _health = Health();
   final AppSettingsRepository _settingsRepository = AppSettingsRepository();
   int _steps = 0;
@@ -1743,6 +1955,8 @@ class _ActivityPulseState extends State<_ActivityPulse>
   HealthConnectSdkStatus? _sdkStatus;
   Timer? _autoRefreshTimer;
   bool _refreshInFlight = false;
+  bool _didShowStartupHealthReminder = false;
+  StreamSubscription<BoxEvent>? _healthSyncSettingSub;
 
   double? _healthValueToDouble(HealthValue value) {
     if (value is NumericHealthValue) {
@@ -1768,6 +1982,7 @@ class _ActivityPulseState extends State<_ActivityPulse>
     // On Android this often fails or gets ignored unless triggered by a user gesture.
     Future(() async {
       await _loadHealthSyncEnabled();
+      _startHealthSyncSettingWatcher();
       if (!mounted) return;
       if (_healthSyncEnabled) {
         _startAutoRefresh();
@@ -1785,14 +2000,48 @@ class _ActivityPulseState extends State<_ActivityPulse>
           _loading = false;
         });
       }
+      _maybeShowHealthSetupReminderOnOpen();
+    });
+  }
+
+  Future<void> _startHealthSyncSettingWatcher() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+
+    final box = await Hive.openBox(_settingsBoxName);
+    final watchKey = 'health_sync_enabled_$uid';
+    _healthSyncSettingSub?.cancel();
+    _healthSyncSettingSub = box.watch(key: watchKey).listen((event) async {
+      if (!mounted) return;
+      final enabled = (event.value as bool?) ?? true;
+      if (enabled == _healthSyncEnabled) return;
+
+      setState(() {
+        _healthSyncEnabled = enabled;
+      });
+
+      if (enabled) {
+        _startAutoRefresh();
+        await _loadHealth(requestPermissions: false);
+      } else {
+        _stopAutoRefresh();
+        if (!mounted) return;
+        setState(() {
+          _steps = 0;
+          _hasHealthPermissions = false;
+          _lastRequestGranted = false;
+          _activeCalories = _estimateCaloriesFallback(
+            minutes: _todayWorkoutMinutes(),
+            steps: 0,
+          );
+          _loading = false;
+        });
+      }
     });
   }
 
   Future<void> _loadHealthSyncEnabled() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
     try {
-      await _settingsRepository.pullFromCloud();
       final enabled = await _settingsRepository.getHealthSyncEnabled();
       if (!mounted) return;
       setState(() {
@@ -1801,6 +2050,50 @@ class _ActivityPulseState extends State<_ActivityPulse>
     } catch (_) {
       // ignore
     }
+  }
+
+  Future<void> _maybeShowHealthSetupReminderOnOpen() async {
+    if (!mounted || _didShowStartupHealthReminder) return;
+    _didShowStartupHealthReminder = true;
+
+    final connected =
+        (_hasHealthPermissions ?? false) || (_lastRequestGranted ?? false);
+    if (connected) return;
+
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    if (!mounted) return;
+
+    final shouldConnect = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Connect Health for Activity Data'),
+          content: const Text(
+            'To show real steps and calories in PulseFit:\n\n'
+            '1. Install Health Connect\n'
+            '2. Open Samsung Health and enable Health Connect sync\n'
+            '3. Return to PulseFit and allow read access\n'
+            '4. Tap Connect to refresh data',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Later'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Connect'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (shouldConnect != true || !mounted) return;
+    setState(() {
+      _loading = true;
+    });
+    await refreshHealth();
   }
 
   Future<void> refreshHealth() async {
@@ -1847,6 +2140,7 @@ class _ActivityPulseState extends State<_ActivityPulse>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _stopAutoRefresh();
+    _healthSyncSettingSub?.cancel();
     super.dispose();
   }
 
