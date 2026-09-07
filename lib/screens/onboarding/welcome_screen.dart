@@ -1,8 +1,13 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
+
+  static const String _settingsBox = 'settings_box';
+  static const String _onboardingSeenKey = 'onboarding_seen_v1';
+  static const String _pendingHomeTourKey = 'pending_home_tour_v1';
 
   @override
   Widget build(BuildContext context) {
@@ -123,7 +128,19 @@ class WelcomeScreen extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(vertical: 14),
                           ),
                           onPressed: () {
-                            context.go('/auth');
+                            Future(() async {
+                              try {
+                                final box = await Hive.openBox(_settingsBox);
+                                await box.put(_onboardingSeenKey, true);
+                                await box.put(_pendingHomeTourKey, true);
+                              } catch (_) {
+                                // ignore
+                              }
+
+                              if (context.mounted) {
+                                context.go('/auth');
+                              }
+                            });
                           },
                           child: const Text(
                             'Get Started',

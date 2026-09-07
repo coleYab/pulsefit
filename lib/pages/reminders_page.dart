@@ -198,26 +198,24 @@ class _RemindersPageState extends State<RemindersPage> {
       // ignore sync errors
     }
 
-    // Cancel existing workout notifications (ids 110-179 for days/times)
+    // Cancel existing workout notifications (ids 110-179)
     for (int weekday = 1; weekday <= 7; weekday++) {
-      for (int i = 0; i < 6; i++) {
+      for (int i = 0; i < 10; i++) {
         await NotificationService().cancel(110 + weekday * 10 + i);
       }
     }
 
     if (_workoutEnabled && _workoutDays.isNotEmpty && _workoutTimes.isNotEmpty) {
+      final t = _workoutTimes.first;
       for (final weekday in _workoutDays) {
-        for (int i = 0; i < _workoutTimes.length; i++) {
-          final t = _workoutTimes[i];
-          await NotificationService().scheduleWeeklyNotification(
-            id: 110 + weekday * 10 + i,
-            weekday: weekday,
-            time: t,
-            title: 'Workout reminder',
-            body: _workoutBody(),
-            payload: '/notifications',
-          );
-        }
+        await NotificationService().scheduleWeeklyNotification(
+          id: 110 + weekday * 10,
+          weekday: weekday,
+          time: t,
+          title: 'Workout reminder',
+          body: _workoutBody(),
+          payload: '/notifications',
+        );
       }
     }
 
@@ -240,8 +238,62 @@ class _RemindersPageState extends State<RemindersPage> {
     }
 
     if (mounted) {
+      String motivationLine() {
+        switch (_goal) {
+          case 'lose':
+            return 'Small wins add up. Consistency burns the difference.';
+          case 'gain':
+            return 'Show up, lift with intent, recover like a pro.';
+          case 'maintain':
+          default:
+            return 'Keep the streak alive—your future self will thank you.';
+        }
+      }
+
+      String weekdayLabel(int w) {
+        switch (w) {
+          case 1:
+            return 'Mon';
+          case 2:
+            return 'Tue';
+          case 3:
+            return 'Wed';
+          case 4:
+            return 'Thu';
+          case 5:
+            return 'Fri';
+          case 6:
+            return 'Sat';
+          case 7:
+            return 'Sun';
+          default:
+            return '';
+        }
+      }
+
+      final workoutDaysSummary = _workoutDays.isEmpty
+          ? ''
+          : _workoutDays.map(weekdayLabel).where((e) => e.isNotEmpty).join(', ');
+      final workoutTimesSummary = _workoutTimes.isEmpty
+          ? ''
+          : _workoutTimes.map((t) => t.format(context)).join(', ');
+
+      final parts = <String>[];
+      if (_workoutEnabled && workoutDaysSummary.isNotEmpty && workoutTimesSummary.isNotEmpty) {
+        parts.add('Workouts: $workoutDaysSummary at $workoutTimesSummary');
+      }
+      if (_hydrationEnabled) {
+        parts.add('Hydration: daily at ${_hydrationTime.format(context)}');
+      }
+
+      final summary = parts.isEmpty ? 'Your reminders are saved.' : parts.join('  •  ');
+
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Reminders updated (${pending.length} scheduled)')),
+        SnackBar(
+          content: Text('Locked in. $summary\n${motivationLine()}'),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 3),
+        ),
       );
     }
   }

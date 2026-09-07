@@ -1,6 +1,9 @@
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:gym_app/data/in_app_notifications_repository.dart';
+import 'package:hive/hive.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -10,32 +13,23 @@ class NotificationsScreen extends StatefulWidget {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
-  final List<Map<String, dynamic>> notificationArr = [
-    {
-      'id': 'welcome',
-      'image': 'assets/img/Workout1.png',
-      'title': 'Welcome to PulseFit! Set up your first plan.',
-      'createdAt':
-          DateTime.now().subtract(const Duration(hours: 2)).toIso8601String(),
-      'isRead': false,
-    },
-    {
-      'id': 'water',
-      'image': 'assets/img/Workout2.png',
-      'title': 'Reminder: Drink water today.',
-      'createdAt':
-          DateTime.now().subtract(const Duration(hours: 5)).toIso8601String(),
-      'isRead': false,
-    },
-    {
-      'id': 'lower_body',
-      'image': 'assets/img/Workout3.png',
-      'title': 'Don’t miss your lower body workout',
-      'createdAt':
-          DateTime.now().subtract(const Duration(days: 1)).toIso8601String(),
-      'isRead': true,
-    },
-  ];
+  final InAppNotificationsRepository _repo = InAppNotificationsRepository();
+  ValueListenable<Box>? _listenable;
+
+  @override
+  void initState() {
+    super.initState();
+    _bootstrap();
+  }
+
+  Future<void> _bootstrap() async {
+    final l = await _repo.listenable();
+    if (!mounted) return;
+    setState(() {
+      _listenable = l;
+    });
+    await _repo.markAllRead();
+  }
 
   DateTime? _createdAtOf(Map<String, dynamic> nObj) {
     final createdAtRaw = (nObj['createdAt'] as String?)?.trim();
@@ -43,8 +37,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return DateTime.tryParse(createdAtRaw);
   }
 
-  String _idOf(Map<String, dynamic> nObj, int fallbackIndex) {
-    final raw = (nObj['id'] as String?)?.trim();
+  String _keyOf(Map<String, dynamic> nObj, int fallbackIndex) {
+    final raw = (nObj['key'] as String?)?.trim();
     if (raw != null && raw.isNotEmpty) return raw;
     final dt = _createdAtOf(nObj);
     return '${dt?.millisecondsSinceEpoch ?? 0}_$fallbackIndex';
@@ -52,40 +46,35 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   bool _isReadOf(Map<String, dynamic> nObj) => (nObj['isRead'] as bool?) ?? false;
 
-  void _toggleRead(String id) {
-    setState(() {
-      final idx = notificationArr.indexWhere(
-        (n) => _idOf(n, notificationArr.indexOf(n)) == id,
-      );
-      if (idx < 0) return;
-      final current = Map<String, dynamic>.from(notificationArr[idx]);
-      current['isRead'] = !(_isReadOf(current));
-      notificationArr[idx] = current;
-    });
+  String _titleOf(Map<String, dynamic> nObj) {
+    final title = (nObj['title'] as String?)?.trim();
+    if (title != null && title.isNotEmpty) return title;
+    final type = (nObj['type'] as String?)?.trim();
+    if (type == 'daily') return 'Daily reminder';
+    if (type == 'weekly') return 'Weekly reminder';
+    return 'Reminder';
   }
 
-  void _deleteById(String id) {
-    setState(() {
-      notificationArr.removeWhere(
-        (n) => _idOf(n, notificationArr.indexOf(n)) == id,
-      );
-    });
+  String _bodyOf(Map<String, dynamic> nObj) {
+    final body = (nObj['body'] as String?)?.trim();
+    if (body != null && body.isNotEmpty) return body;
+    return '';
   }
 
-  void _markAllRead() {
-    setState(() {
-      for (int i = 0; i < notificationArr.length; i++) {
-        final current = Map<String, dynamic>.from(notificationArr[i]);
-        current['isRead'] = true;
-        notificationArr[i] = current;
-      }
-    });
+  Future<void> _toggleRead(String key) async {
+    await _repo.toggleRead(key);
   }
 
-  void _clearAll() {
-    setState(() {
-      notificationArr.clear();
-    });
+  Future<void> _deleteByKey(String key) async {
+    await _repo.delete(key);
+  }
+
+  Future<void> _markAllRead() async {
+    await _repo.markAllRead();
+  }
+
+  Future<void> _clearAll() async {
+    await _repo.clearAll();
   }
 
   String _timeAgo(DateTime dt) {
@@ -108,151 +97,187 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final card = Theme.of(context).cardColor;
     final primary = Theme.of(context).colorScheme.primary;
 
-    final now = DateTime.now();
-    bool isSameDay(DateTime a, DateTime b) =>
-        a.year == b.year && a.month == b.month && a.day == b.day;
-
-    final sorted = [...notificationArr]
-      ..sort((a, b) {
-        final aDt = _createdAtOf(a);
-        final bDt = _createdAtOf(b);
-        if (aDt == null && bDt == null) return 0;
-        if (aDt == null) return 1;
-        if (bDt == null) return -1;
-        return bDt.compareTo(aDt);
-      });
-
-    final today = <Map<String, dynamic>>[];
-    final thisWeek = <Map<String, dynamic>>[];
-    final earlier = <Map<String, dynamic>>[];
-
-    for (final n in sorted) {
-      final dt = _createdAtOf(n);
-      if (dt == null) {
-        earlier.add(n);
-        continue;
-      }
-      if (isSameDay(dt, now)) {
-        today.add(n);
-        continue;
-      }
-      final diffDays = now.difference(dt).inDays;
-      if (diffDays >= 0 && diffDays < 7) {
-        thisWeek.add(n);
-      } else {
-        earlier.add(n);
-      }
+    final listenable = _listenable;
+    if (listenable == null) {
+      return Scaffold(
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          centerTitle: true,
+          elevation: 0,
+          leading: IconButton(
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.arrow_back_ios_new_rounded),
+          ),
+          title: const Text(
+            'Notification',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+        ),
+        backgroundColor: bg,
+        body: const Center(child: CircularProgressIndicator()),
+      );
     }
 
-    final groups = <({String title, List<Map<String, dynamic>> items})>[
-      (title: 'Today', items: today),
-      (title: 'This week', items: thisWeek),
-      (title: 'Earlier', items: earlier),
-    ].where((g) => g.items.isNotEmpty).toList();
+    return ValueListenableBuilder<Box>(
+      valueListenable: listenable,
+      builder: (context, _, __) {
+        return FutureBuilder<List<Map<String, dynamic>>>(
+          future: _repo.getAllSorted(),
+          builder: (context, snap) {
+            final items = snap.data ?? const <Map<String, dynamic>>[];
 
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        centerTitle: true,
-        elevation: 0,
-        leading: IconButton(
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.arrow_back_ios_new_rounded),
-        ),
-        title: const Text(
-          'Notification',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
-        actions: [
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_horiz),
-            onSelected: (value) {
-              if (value == 'mark_all_read') {
-                _markAllRead();
-              } else if (value == 'clear_all') {
-                _clearAll();
+            final now = DateTime.now();
+            bool isSameDay(DateTime a, DateTime b) =>
+                a.year == b.year && a.month == b.month && a.day == b.day;
+
+            final sorted = [...items];
+
+            final today = <Map<String, dynamic>>[];
+            final thisWeek = <Map<String, dynamic>>[];
+            final earlier = <Map<String, dynamic>>[];
+
+            for (final n in sorted) {
+              final dt = _createdAtOf(n);
+              if (dt == null) {
+                earlier.add(n);
+                continue;
               }
-            },
-            itemBuilder: (context) {
-              return <PopupMenuEntry<String>>[
-                const PopupMenuItem<String>(
-                  value: 'mark_all_read',
-                  child: Text('Mark all as read'),
-                ),
-                const PopupMenuItem<String>(
-                  value: 'clear_all',
-                  child: Text('Clear all'),
-                ),
-              ];
-            },
-          ),
-        ],
-      ),
-      backgroundColor: bg,
-      body: notificationArr.isEmpty
-          ? const _EmptyState()
-          : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(25, 10, 25, 18),
-              itemCount: groups.fold<int>(0, (sum, g) => sum + 1 + g.items.length),
-              itemBuilder: (context, index) {
-                int cursor = 0;
-                for (final g in groups) {
-                  if (index == cursor) {
-                    return _SectionHeader(title: g.title);
-                  }
-                  cursor++;
-                  final localIndex = index - cursor;
-                  if (localIndex >= 0 && localIndex < g.items.length) {
-                    final nObj = g.items[localIndex];
-                    final createdAt = _createdAtOf(nObj);
-                    final id = _idOf(nObj, localIndex);
+              if (isSameDay(dt, now)) {
+                today.add(n);
+                continue;
+              }
+              final diffDays = now.difference(dt).inDays;
+              if (diffDays >= 0 && diffDays < 7) {
+                thisWeek.add(n);
+              } else {
+                earlier.add(n);
+              }
+            }
 
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Dismissible(
-                        key: ValueKey('notif_$id'),
-                        direction: DismissDirection.horizontal,
-                        confirmDismiss: (direction) async {
-                          if (direction == DismissDirection.startToEnd) {
-                            _toggleRead(id);
-                            return false;
-                          }
-                          if (direction == DismissDirection.endToStart) {
-                            _deleteById(id);
-                            return true;
-                          }
-                          return false;
-                        },
-                        background: _SwipeBackground(
-                          alignment: Alignment.centerLeft,
-                          color: primary.withValues(alpha: 0.25),
-                          icon: Icons.done_rounded,
-                          label: _isReadOf(nObj) ? 'Mark unread' : 'Mark read',
+            final groups = <({String title, List<Map<String, dynamic>> items})>[
+              (title: 'Today', items: today),
+              (title: 'This week', items: thisWeek),
+              (title: 'Earlier', items: earlier),
+            ].where((g) => g.items.isNotEmpty).toList();
+
+            return Scaffold(
+              appBar: AppBar(
+                backgroundColor: Colors.transparent,
+                centerTitle: true,
+                elevation: 0,
+                leading: IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded),
+                ),
+                title: const Text(
+                  'Notification',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+                actions: [
+                  PopupMenuButton<String>(
+                    icon: const Icon(Icons.more_horiz),
+                    onSelected: (value) {
+                      if (value == 'mark_all_read') {
+                        _markAllRead();
+                      } else if (value == 'clear_all') {
+                        _clearAll();
+                      }
+                    },
+                    itemBuilder: (context) {
+                      return <PopupMenuEntry<String>>[
+                        const PopupMenuItem<String>(
+                          value: 'mark_all_read',
+                          child: Text('Mark all as read'),
                         ),
-                        secondaryBackground: const _SwipeBackground(
-                          alignment: Alignment.centerRight,
-                          color: Color(0x33EF4444),
-                          icon: Icons.delete_outline_rounded,
-                          label: 'Delete',
-                          foreground: Color(0xFFEF4444),
+                        const PopupMenuItem<String>(
+                          value: 'clear_all',
+                          child: Text('Clear all'),
                         ),
-                        child: _NotificationRow(
-                          nObj: nObj,
-                          cardColor: card,
-                          primary: primary,
-                          timeAgo: createdAt == null ? '' : _timeAgo(createdAt),
-                          createdAt: createdAt,
-                          isRead: _isReadOf(nObj),
-                        ),
+                      ];
+                    },
+                  ),
+                ],
+              ),
+              backgroundColor: bg,
+              body: items.isEmpty
+                  ? const _EmptyState()
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(25, 10, 25, 18),
+                      itemCount: groups.fold<int>(
+                        0,
+                        (sum, g) => sum + 1 + g.items.length,
                       ),
-                    );
-                  }
-                  cursor += g.items.length;
-                }
+                      itemBuilder: (context, index) {
+                        int cursor = 0;
+                        for (final g in groups) {
+                          if (index == cursor) {
+                            return _SectionHeader(title: g.title);
+                          }
+                          cursor++;
+                          final localIndex = index - cursor;
+                          if (localIndex >= 0 && localIndex < g.items.length) {
+                            final nObj = g.items[localIndex];
+                            final createdAt = _createdAtOf(nObj);
+                            final key = _keyOf(nObj, localIndex);
 
-                return const SizedBox.shrink();
-              },
-            ),
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Dismissible(
+                                key: ValueKey('notif_$key'),
+                                direction: DismissDirection.horizontal,
+                                confirmDismiss: (direction) async {
+                                  if (direction ==
+                                      DismissDirection.startToEnd) {
+                                    await _toggleRead(key);
+                                    return false;
+                                  }
+                                  if (direction ==
+                                      DismissDirection.endToStart) {
+                                    await _deleteByKey(key);
+                                    return true;
+                                  }
+                                  return false;
+                                },
+                                background: _SwipeBackground(
+                                  alignment: Alignment.centerLeft,
+                                  color: primary.withValues(alpha: 0.25),
+                                  icon: Icons.done_rounded,
+                                  label: _isReadOf(nObj)
+                                      ? 'Mark unread'
+                                      : 'Mark read',
+                                ),
+                                secondaryBackground: const _SwipeBackground(
+                                  alignment: Alignment.centerRight,
+                                  color: Color(0x33EF4444),
+                                  icon: Icons.delete_outline_rounded,
+                                  label: 'Delete',
+                                  foreground: Color(0xFFEF4444),
+                                ),
+                                child: _NotificationRow(
+                                  nObj: nObj,
+                                  cardColor: card,
+                                  primary: primary,
+                                  title: _titleOf(nObj),
+                                  body: _bodyOf(nObj),
+                                  timeAgo: createdAt == null
+                                      ? ''
+                                      : _timeAgo(createdAt),
+                                  createdAt: createdAt,
+                                  isRead: _isReadOf(nObj),
+                                ),
+                              ),
+                            );
+                          }
+                          cursor += g.items.length;
+                        }
+
+                        return const SizedBox.shrink();
+                      },
+                    ),
+            );
+          },
+        );
+      },
     );
   }
 }
@@ -366,6 +391,8 @@ class _NotificationRow extends StatelessWidget {
   final Map<String, dynamic> nObj;
   final Color cardColor;
   final Color primary;
+  final String title;
+  final String body;
   final String timeAgo;
   final DateTime? createdAt;
   final bool isRead;
@@ -374,6 +401,8 @@ class _NotificationRow extends StatelessWidget {
     required this.nObj,
     required this.cardColor,
     required this.primary,
+    required this.title,
+    required this.body,
     required this.timeAgo,
     required this.createdAt,
     required this.isRead,
@@ -386,7 +415,6 @@ class _NotificationRow extends StatelessWidget {
     final titleColor = isLight ? const Color(0xFF0F172A) : Colors.white;
     final subtitleColor = isLight ? const Color(0xFF64748B) : const Color(0xFF9E9E9E);
 
-    final title = (nObj['title'] as String?) ?? '';
     final time = timeAgo;
 
     return InkWell(
@@ -460,6 +488,17 @@ class _NotificationRow extends StatelessWidget {
                               height: 1.3,
                             ),
                           ),
+                          if (body.trim().isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              body,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: onText.withValues(alpha: 0.78),
+                                fontWeight: FontWeight.w600,
+                                height: 1.35,
+                              ),
+                            ),
+                          ],
                           if (time.trim().isNotEmpty) ...[
                             const SizedBox(height: 10),
                             Row(

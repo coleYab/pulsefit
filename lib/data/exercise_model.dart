@@ -116,16 +116,16 @@ class Exercise {
   String get displayEquipment => _capitalizeWords(equipment);
 
   /// Some ExerciseDB entries may use plain HTTP GIF URLs.
-  /// This helper normalizes them to HTTPS where possible to
-  /// avoid image load failures on stricter devices.
+  /// This helper ensures the URL has a scheme. We do NOT force HTTPS
+  /// because many ExerciseDB GIF hosts only work on HTTP.
   String get safeGifUrl {
     final trimmed = gifUrl.trim();
     if (trimmed.isEmpty) return '';
 
-    if (trimmed.startsWith('http://')) {
-      return 'https://${trimmed.substring(7)}';
-    }
-    return trimmed;
+    final uri = Uri.tryParse(trimmed);
+    if (uri != null && uri.hasScheme) return trimmed;
+
+    return 'https://${trimmed.replaceFirst(RegExp(r'^/+'), '')}';
   }
 
   String rapidApiImageUrl({int resolution = 180}) {

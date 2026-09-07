@@ -15,12 +15,15 @@ import 'package:gym_app/models/exercise.dart' as workout_models;
 import 'package:gym_app/pages/workout_page.dart';
 import 'package:gym_app/pages/exercise_detail_page.dart';
 import 'package:gym_app/pages/plan_builder_page.dart';
+import 'package:gym_app/core/onboarding/tour_targets.dart';
 import 'package:gym_app/screens/workout/plan_schedule_sheet.dart';
 import 'package:provider/provider.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 class WorkoutHubScreen extends StatefulWidget {
   const WorkoutHubScreen({super.key});
+  static final ValueNotifier<bool?> tourShowLibraryNotifier =
+      ValueNotifier<bool?>(null);
 
   @override
   State<WorkoutHubScreen> createState() => _WorkoutHubScreenState();
@@ -94,6 +97,7 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WorkoutHubScreen.tourShowLibraryNotifier.addListener(_onTourModeChanged);
     _plansListenableFuture = _planRepository.plansListenable();
     _scheduleMidnightRefresh();
     _scrollController.addListener(() {
@@ -655,12 +659,22 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    WorkoutHubScreen.tourShowLibraryNotifier.removeListener(_onTourModeChanged);
     _midnightRefreshTimer?.cancel();
     _searchDebounce?.cancel();
     _searchController.dispose();
     _equipmentSearchController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _onTourModeChanged() {
+    final requested = WorkoutHubScreen.tourShowLibraryNotifier.value;
+    if (requested == null || !mounted) return;
+    if (_showLibrary == requested) return;
+    setState(() {
+      _showLibrary = requested;
+    });
   }
 
   @override
@@ -773,13 +787,16 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen>
                   child: const Icon(Icons.arrow_upward),
                 )
               : null,
-          body: Stack(
-            children: [
-              ScrollConfiguration(
-                behavior: const _NoStretchScrollBehavior(),
-                child: CustomScrollView(
-                  controller: _scrollController,
-                  slivers: [
+          body: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: () => FocusScope.of(context).unfocus(),
+            child: Stack(
+              children: [
+                ScrollConfiguration(
+                  behavior: const _NoStretchScrollBehavior(),
+                  child: CustomScrollView(
+                    controller: _scrollController,
+                    slivers: [
                   SliverPadding(
                     padding: const EdgeInsets.all(16.0),
                     sliver: SliverList(
@@ -854,26 +871,30 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen>
                         ),
                       ),
                   const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              if (_showLibrary && filtered.isNotEmpty)
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: IgnorePointer(
-                    child: LinearProgressIndicator(
-                      value: _scrollProgress,
-                      minHeight: 3,
-                      backgroundColor: Colors.transparent,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        Theme.of(context).colorScheme.primary.withValues(alpha: 0.6),
+                if (_showLibrary && filtered.isNotEmpty)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: IgnorePointer(
+                      child: LinearProgressIndicator(
+                        value: _scrollProgress,
+                        minHeight: 3,
+                        backgroundColor: Colors.transparent,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          Theme.of(context)
+                              .colorScheme
+                              .primary
+                              .withValues(alpha: 0.6),
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         );
       },
@@ -978,12 +999,31 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen>
                               height: 34,
                               child: ElevatedButton(
                                 onPressed: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Program details will be added in a later phase.',
-                                      ),
-                                    ),
+                                  showDialog<void>(
+                                    context: context,
+                                    builder: (dialogContext) {
+                                      final theme = Theme.of(dialogContext);
+                                      return AlertDialog(
+                                        title: const Text('Coming soon'),
+                                        content: const Text(
+                                          'Program details are on the way.\n\nSoon you’ll be able to preview the full weekly plan, swap exercises, and start the program with one tap.',
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.of(dialogContext).pop(),
+                                            child: Text(
+                                              'Got it',
+                                              style: TextStyle(
+                                                color:
+                                                    theme.colorScheme.primary,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                    },
                                   );
                                 },
                                 style: ElevatedButton.styleFrom(
@@ -1016,6 +1056,7 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen>
                 ),
                 const SizedBox(height: 12),
                 GestureDetector(
+                  key: TourTargets.workoutCreateRoutineKey,
                   onTap: () async {
                     await Navigator.of(context).push(
                       MaterialPageRoute(
@@ -1320,33 +1361,56 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen>
           decoration: BoxDecoration(
             color: surface,
             borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withAlpha(16)
+                  : Colors.black.withAlpha(10),
+            ),
           ),
           padding: const EdgeInsets.all(4),
           child: Row(
             children: [
               Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      _showLibrary = true;
-                    });
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 10,
-                      horizontal: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _showLibrary ? accent : Colors.transparent,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      'Browse library',
-                      style: TextStyle(
-                        color: isDark ? Colors.white : onSurface,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: TourTargets.workoutMyPlansKey,
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () {
+                      setState(() {
+                        _showLibrary = true;
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 10,
+                        horizontal: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _showLibrary
+                            ? accent
+                            : (isDark
+                                ? Colors.white.withAlpha(10)
+                                : Colors.black.withAlpha(8)),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: _showLibrary
+                              ? accent.withAlpha(70)
+                              : (isDark
+                                  ? Colors.white.withAlpha(14)
+                                  : Colors.black.withAlpha(10)),
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        'Browse library',
+                        style: TextStyle(
+                          color: _showLibrary
+                              ? Colors.white
+                              : (isDark ? Colors.white : onSurface),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),
@@ -1354,28 +1418,45 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen>
               ),
               const SizedBox(width: 4),
               Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      _showLibrary = false;
-                    });
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 10,
-                      horizontal: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: !_showLibrary ? accent : Colors.transparent,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      'My plans',
-                      style: TextStyle(
-                        color: isDark ? Colors.white : onSurface,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () {
+                      setState(() {
+                        _showLibrary = false;
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 10,
+                        horizontal: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: !_showLibrary
+                            ? accent
+                            : (isDark
+                                ? Colors.white.withAlpha(10)
+                                : Colors.black.withAlpha(8)),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: !_showLibrary
+                              ? accent.withAlpha(70)
+                              : (isDark
+                                  ? Colors.white.withAlpha(14)
+                                  : Colors.black.withAlpha(10)),
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        'My plans',
+                        style: TextStyle(
+                          color: !_showLibrary
+                              ? Colors.white
+                              : (isDark ? Colors.white : onSurface),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),
@@ -1430,6 +1511,7 @@ class _WorkoutHubScreenState extends State<WorkoutHubScreen>
                 borderRadius: BorderRadius.circular(16),
               ),
               child: IconButton(
+                key: TourTargets.workoutFiltersKey,
                 tooltip: 'Filters',
                 icon: Icon(Icons.tune, color: isDark ? Colors.white : onSurface),
                 onPressed: () => _showEquipmentFilterSheet(equipmentOptions),
@@ -2011,7 +2093,18 @@ class _WorkoutCategoryGrid extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: selected ? accent : const Color(0xFF2C2C2E),
+                width: selected ? 2.5 : 1,
               ),
+              boxShadow: selected
+                  ? [
+                      BoxShadow(
+                        color: accent.withValues(alpha: 0.35),
+                        blurRadius: 18,
+                        spreadRadius: 1,
+                        offset: const Offset(0, 8),
+                      ),
+                    ]
+                  : null,
               image: DecorationImage(
                 image: AssetImage(cat.assetPath),
                 fit: BoxFit.cover,
@@ -2026,11 +2119,28 @@ class _WorkoutCategoryGrid extends StatelessWidget {
               children: [
                 Align(
                   alignment: Alignment.topRight,
-                  child: Icon(
-                    _iconForCategory(cat.key),
-                    size: 20,
-                    color: Colors.white.withAlpha(64),
-                  ),
+                  child: selected
+                      ? Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: accent,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.45),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.check,
+                            size: 16,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Icon(
+                          _iconForCategory(cat.key),
+                          size: 20,
+                          color: Colors.white.withAlpha(64),
+                        ),
                 ),
                 Align(
                   alignment: Alignment.bottomLeft,

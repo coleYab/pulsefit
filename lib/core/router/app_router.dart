@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:gym_app/pages/auth_gate.dart';
 import 'package:gym_app/screens/notifications/notifications_screen.dart';
 import 'package:gym_app/screens/onboarding/welcome_screen.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 /// Central app router for Phase 1.
 ///
@@ -56,6 +57,9 @@ class _SplashPageState extends State<SplashPage>
   late AnimationController _controller;
   late Animation<double> _opacity;
 
+  static const String _settingsBox = 'settings_box';
+  static const String _onboardingSeenKey = 'onboarding_seen_v1';
+
   @override
   void initState() {
     super.initState();
@@ -69,8 +73,15 @@ class _SplashPageState extends State<SplashPage>
     _controller.forward();
 
     // Simple navigation for Phase 1: go straight to onboarding after a short delay.
-    Future.delayed(const Duration(seconds: 2), () {
-      if (mounted) {
+    Future(() async {
+      await Future.delayed(const Duration(seconds: 2));
+      if (!mounted) return;
+
+      try {
+        final box = await Hive.openBox(_settingsBox);
+        final seen = box.get(_onboardingSeenKey) as bool? ?? false;
+        context.go(seen ? '/auth' : '/onboarding');
+      } catch (_) {
         context.go('/onboarding');
       }
     });

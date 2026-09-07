@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:lottie/lottie.dart';
+import 'package:gym_app/widgets/auth_loading_view.dart';
 
 class EmailVerificationScreen extends StatefulWidget {
   final String? email;
@@ -18,12 +19,14 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
   Timer? _timer;
   Timer? _resendTimer;
   bool _isVerified = false;
+  bool _finishing = false;
   bool _sending = false;
   bool _canResend = true;
   int _resendSecondsLeft = 0;
   String? _error;
 
   static const String _waitingAsset = 'assets/animations/waiting.json';
+  static const String _dumbbellAsset = 'assets/animations/login.json';
 
   @override
   void initState() {
@@ -59,6 +62,12 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
     setState(() {
       _isVerified = true;
     });
+
+    if (mounted) {
+      setState(() {
+        _finishing = true;
+      });
+    }
 
     try {
       await FirebaseAuth.instance.currentUser?.getIdToken(true);
@@ -146,6 +155,13 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_finishing) {
+      return const AuthLoadingView(
+        title: "You're in.",
+        subtitle: 'Opening your dashboard…',
+      );
+    }
+
     final email = widget.email ?? FirebaseAuth.instance.currentUser?.email;
 
     final headline = _isVerified ? "You're in." : 'Waiting for the signal...';
@@ -240,13 +256,20 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
     }
 
     return Lottie.asset(
-      _waitingAsset,
+      _dumbbellAsset,
       repeat: true,
       fit: BoxFit.contain,
       errorBuilder: (context, error, stackTrace) {
-        debugPrint('[EmailVerificationScreen] Lottie failed: $error');
-        return const Center(
-          child: CircularProgressIndicator(),
+        return Lottie.asset(
+          _waitingAsset,
+          repeat: true,
+          fit: BoxFit.contain,
+          errorBuilder: (context, error, stackTrace) {
+            debugPrint('[EmailVerificationScreen] Lottie failed: $error');
+            return const Center(
+              child: CircularProgressIndicator(),
+            );
+          },
         );
       },
     );

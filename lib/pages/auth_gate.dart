@@ -5,6 +5,8 @@ import 'package:gym_app/screens/auth/email_verification_screen.dart';
 import 'package:gym_app/services/sync_service.dart';
 import 'package:gym_app/screens/main_wrapper.dart';
 import 'package:gym_app/pages/login_page.dart';
+import 'package:gym_app/widgets/auth_loading_view.dart';
+import 'package:gym_app/services/notification_service.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
 
@@ -19,6 +21,41 @@ class _AuthGateState extends State<AuthGate> {
   bool _didStartSync = false;
   String? _syncUid;
   Future<void>? _syncFuture;
+
+  bool _didFirePendingWelcome = false;
+
+  Future<void> _firePendingWelcomeIfAny() async {
+    if (_didFirePendingWelcome) return;
+    _didFirePendingWelcome = true;
+
+    try {
+      final settingsBox = await Hive.openBox('settings_box');
+      final type = (settingsBox.get('pending_auth_welcome_type_v1') as String?)
+          ?.trim();
+      if (type == null || type.isEmpty) return;
+
+      await settingsBox.delete('pending_auth_welcome_type_v1');
+
+      if (type == 'welcome') {
+        await NotificationService().showInstantNotification(
+          id: 800001,
+          type: 'system',
+          title: 'Welcome to PulseFit',
+          body:
+              'Your reminders and updates will show up here. Start by creating a plan and scheduling your first workout.',
+        );
+      } else if (type == 'welcome_back') {
+        await NotificationService().showInstantNotification(
+          id: 800002,
+          type: 'system',
+          title: 'Welcome back',
+          body: 'Pick up where you left off — your plans and activity are ready.',
+        );
+      }
+    } catch (_) {
+      // ignore
+    }
+  }
 
   Future<void> _migrateLegacyBoxesIfNeeded(String uid) async {
     final settingsBox = await Hive.openBox('settings_box');
@@ -76,13 +113,17 @@ class _AuthGateState extends State<AuthGate> {
       stream: FirebaseAuth.instance.userChanges(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+          return const AuthLoadingView(
+            title: 'Getting things ready',
+            subtitle: 'Setting up your session…',
           );
         }
 
         if (snapshot.hasData) {
-          if (snapshot.data?.emailVerified != true) {
+          final isVerified = (FirebaseAuth.instance.currentUser?.emailVerified == true) ||
+              (snapshot.data?.emailVerified == true);
+
+          if (!isVerified) {
             return EmailVerificationScreen(email: snapshot.data?.email);
           }
 
@@ -102,8 +143,9 @@ class _AuthGateState extends State<AuthGate> {
             }(),
             builder: (context, boxSnap) {
               if (boxSnap.connectionState == ConnectionState.waiting) {
-                return const Scaffold(
-                  body: Center(child: CircularProgressIndicator()),
+                return const AuthLoadingView(
+                  title: 'Loading your data',
+                  subtitle: 'Syncing your workouts and activity…',
                 );
               }
 
@@ -128,10 +170,13 @@ class _AuthGateState extends State<AuthGate> {
                 future: _syncFuture,
                 builder: (context, syncSnap) {
                   if (syncSnap.connectionState == ConnectionState.waiting) {
-                    return const Scaffold(
-                      body: Center(child: CircularProgressIndicator()),
+                    return const AuthLoadingView(
+                      title: 'Signing you in',
+                      subtitle: 'Finalizing setup…',
                     );
                   }
+
+                  _firePendingWelcomeIfAny();
 
                   return ChangeNotifierProvider(
                     create: (_) => WorkoutData(boxSnap.data!),

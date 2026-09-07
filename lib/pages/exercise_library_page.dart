@@ -319,88 +319,93 @@ class _ExerciseLibraryPageState extends State<ExerciseLibraryPage> {
       appBar: AppBar(
         title: const Text('Exercise Library'),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            TextField(
-              decoration: const InputDecoration(
-                hintText: 'Search exercises',
-                prefixIcon: Icon(Icons.search),
+      body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => FocusScope.of(context).unfocus(),
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            children: [
+              TextField(
+                decoration: const InputDecoration(
+                  hintText: 'Search exercises',
+                  prefixIcon: Icon(Icons.search),
+                ),
+                onChanged: (value) {
+                  setState(() => _searchQuery = value);
+                },
               ),
-              onChanged: (value) {
-                setState(() => _searchQuery = value);
-              },
-            ),
-            const SizedBox(height: 12),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _buildDropdownFilter(
-                    label: 'Muscle',
-                    value: _selectedMuscle,
-                    items: _muscleGroups,
-                    onChanged: (val) => setState(() => _selectedMuscle = val),
-                  ),
-                  const SizedBox(width: 8),
-                  _buildDropdownFilter(
-                    label: 'Equipment',
-                    value: _selectedEquipment,
-                    items: _equipmentTypes,
-                    onChanged: (val) => setState(() => _selectedEquipment = val),
-                  ),
-                  const SizedBox(width: 8),
-                  _buildDropdownFilter(
-                    label: 'Target',
-                    value: _selectedDifficulty,
-                    items: _difficulties,
-                    onChanged: (val) => setState(() => _selectedDifficulty = val),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: (_loadError != null)
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text('Failed to load exercises.'),
-                          const SizedBox(height: 8),
-                          ElevatedButton(
-                            onPressed: _loadExercises,
-                            child: const Text('Retry'),
-                          ),
-                        ],
-                      ),
-                    )
-                  : ListView.builder(
-                      itemCount: _filteredExercises.length,
-                      itemBuilder: (context, index) {
-                        final exercise = _filteredExercises[index];
-                        return Card(
-                          margin: const EdgeInsets.only(bottom: 8),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: ListTile(
-                            title: Text(exercise.displayName),
-                            subtitle: Text(
-                              '${exercise.bodyPart} • '
-                              '${exercise.displayEquipment} • '
-                              '${exercise.displayTargetMuscle}',
-                            ),
-                            onTap: () {
-                              _showExerciseDetail(exercise);
-                            },
-                          ),
-                        );
-                      },
+              const SizedBox(height: 12),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _buildDropdownFilter(
+                      label: 'Muscle',
+                      value: _selectedMuscle,
+                      items: _muscleGroups,
+                      onChanged: (val) => setState(() => _selectedMuscle = val),
                     ),
-            ),
-          ],
+                    const SizedBox(width: 8),
+                    _buildDropdownFilter(
+                      label: 'Equipment',
+                      value: _selectedEquipment,
+                      items: _equipmentTypes,
+                      onChanged: (val) => setState(() => _selectedEquipment = val),
+                    ),
+                    const SizedBox(width: 8),
+                    _buildDropdownFilter(
+                      label: 'Target',
+                      value: _selectedDifficulty,
+                      items: _difficulties,
+                      onChanged: (val) =>
+                          setState(() => _selectedDifficulty = val),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: (_loadError != null)
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('Failed to load exercises.'),
+                            const SizedBox(height: 8),
+                            ElevatedButton(
+                              onPressed: _loadExercises,
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: _filteredExercises.length,
+                        itemBuilder: (context, index) {
+                          final exercise = _filteredExercises[index];
+                          return Card(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: ListTile(
+                              title: Text(exercise.displayName),
+                              subtitle: Text(
+                                '${exercise.bodyPart} • '
+                                '${exercise.displayEquipment} • '
+                                '${exercise.displayTargetMuscle}',
+                              ),
+                              onTap: () {
+                                _showExerciseDetail(exercise);
+                              },
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );

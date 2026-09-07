@@ -85,6 +85,32 @@ class WorkoutData extends ChangeNotifier {
       );
     }
 
+    // If the app was reinstalled, the per-day completion map can be missing
+    // even though sessionHistory was restored from Firestore.
+    // Rebuild it from sessions so analytics/calendar history stays intact.
+    if (completedWorkoutsPerDay.isEmpty && sessionHistory.isNotEmpty) {
+      bool changed = false;
+      for (final session in sessionHistory) {
+        final workoutName = (session['workoutName'] as String?)?.trim() ?? '';
+        if (workoutName.isEmpty) continue;
+
+        final rawDate = (session['date'] as String?)?.trim() ?? '';
+        final dt = DateTime.tryParse(rawDate);
+        if (dt == null) continue;
+
+        final key = _formatDate(dt);
+        final list = completedWorkoutsPerDay[key] ?? <String>[];
+        if (!list.contains(workoutName)) {
+          list.add(workoutName);
+          completedWorkoutsPerDay[key] = list;
+          changed = true;
+        }
+      }
+      if (changed) {
+        _saveHistory();
+      }
+    }
+
     bool changedSessions = false;
     for (int i = 0; i < sessionHistory.length; i++) {
       final session = sessionHistory[i];

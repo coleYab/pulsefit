@@ -39,14 +39,36 @@ class _BmiCard extends StatefulWidget {
 }
 
 class _BmiCardState extends State<_BmiCard> {
-  Future<Map<String, double?>?> _loadHeightWeight() async {
+  Stream<Map<String, double?>?> _heightWeightStream() {
     final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return null;
-    final doc = await FirebaseFirestore.instance.collection('users').doc(uid).get();
-    if (!doc.exists) return null;
-    final data = doc.data();
-    if (data == null) return null;
+    if (uid == null) return const Stream.empty();
+    return FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .snapshots()
+        .map((doc) {
+      if (!doc.exists) return null;
+      final data = doc.data();
+      if (data == null) return null;
 
+      double? toDouble(Object? raw) {
+        if (raw == null) return null;
+        if (raw is num) return raw.toDouble();
+        final s = raw.toString().trim();
+        if (s.isEmpty) return null;
+        return double.tryParse(s);
+      }
+
+      return {
+        'height': toDouble(data['height']),
+        'weight': toDouble(data['weight']),
+      };
+    });
+  }
+
+  Map<String, double?>? _loadHeightWeightFromSnapshot(
+    Map<String, double?>? data,
+  ) {
     double? toDouble(Object? raw) {
       if (raw == null) return null;
       if (raw is num) return raw.toDouble();
@@ -56,8 +78,8 @@ class _BmiCardState extends State<_BmiCard> {
     }
 
     return {
-      'height': toDouble(data['height']),
-      'weight': toDouble(data['weight']),
+      'height': toDouble(data?['height']),
+      'weight': toDouble(data?['weight']),
     };
   }
 
@@ -112,12 +134,22 @@ class _BmiCardState extends State<_BmiCard> {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context).size;
-    const bgStart = Color(0xFF9DBBFF);
-    const bgEnd = Color(0xFF8DA9FF);
-    const buttonPink = Color(0xFFEEA4D6);
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
 
-    return FutureBuilder<Map<String, double?>?>(
-      future: _loadHeightWeight(),
+    final bgStart = isDark
+        ? theme.colorScheme.surfaceContainerHighest
+        : const Color(0xFF9DBBFF);
+    final bgEnd = isDark
+        ? theme.colorScheme.surfaceContainerHigh
+        : const Color(0xFF8DA9FF);
+    final buttonBg = isDark
+        ? theme.colorScheme.primary.withValues(alpha: 0.20)
+        : const Color(0xFFEEA4D6);
+    final buttonFg = isDark ? theme.colorScheme.onSurface : Colors.white;
+
+    return StreamBuilder<Map<String, double?>?>(
+      stream: _heightWeightStream(),
       builder: (context, snapshot) {
         final height = snapshot.data?['height'];
         final weight = snapshot.data?['weight'];
@@ -130,7 +162,7 @@ class _BmiCardState extends State<_BmiCard> {
         return Container(
           height: media.width * 0.4,
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
+            gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
@@ -139,6 +171,12 @@ class _BmiCardState extends State<_BmiCard> {
               ],
             ),
             borderRadius: BorderRadius.circular(media.width * 0.075),
+            border: isDark
+                ? Border.all(
+                    color:
+                        theme.colorScheme.onSurface.withValues(alpha: 0.08),
+                  )
+                : null,
           ),
           child: Stack(
             alignment: Alignment.center,
@@ -161,10 +199,12 @@ class _BmiCardState extends State<_BmiCard> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'BMI (Body Mass Index)',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: isDark
+                                  ? theme.colorScheme.onSurface
+                                  : Colors.white,
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
                             ),
@@ -174,7 +214,10 @@ class _BmiCardState extends State<_BmiCard> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.7),
+                              color: isDark
+                                  ? theme.colorScheme.onSurface
+                                      .withValues(alpha: 0.70)
+                                  : Colors.white.withValues(alpha: 0.7),
                               fontSize: 12,
                             ),
                           ),
@@ -184,8 +227,8 @@ class _BmiCardState extends State<_BmiCard> {
                             height: 35,
                             child: FilledButton(
                               style: FilledButton.styleFrom(
-                                backgroundColor: buttonPink,
-                                foregroundColor: Colors.white,
+                                backgroundColor: buttonBg,
+                                foregroundColor: buttonFg,
                                 padding: const EdgeInsets.symmetric(horizontal: 14),
                                 textStyle: const TextStyle(
                                   fontSize: 12,
@@ -944,6 +987,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final now = DateTime.now();
     _selectedDate = DateTime(now.year, now.month, now.day);
+
   }
 
   Future<void> _openScheduleSheetForPlan(WorkoutPlan plan) async {
@@ -1707,6 +1751,15 @@ class _ActivityPulseState extends State<_ActivityPulse>
     return double.tryParse(value.toString());
   }
 
+  int _estimateCaloriesFallback({required int minutes, required int steps}) {
+    // Best-effort fallback for devices/providers that return 0 kcal.
+    // These are conservative estimates; Health Connect (when available) remains the source of truth.
+    final fromWorkout = (minutes * 8.0).round();
+    final fromSteps = (steps * 0.04).round();
+    final estimate = fromWorkout > fromSteps ? fromWorkout : fromSteps;
+    return estimate < 0 ? 0 : estimate;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1723,7 +1776,12 @@ class _ActivityPulseState extends State<_ActivityPulse>
         _stopAutoRefresh();
         setState(() {
           _steps = 0;
-          _activeCalories = 0;
+          _hasHealthPermissions = false;
+          _lastRequestGranted = false;
+          _activeCalories = _estimateCaloriesFallback(
+            minutes: _todayWorkoutMinutes(),
+            steps: 0,
+          );
           _loading = false;
         });
       }
@@ -1804,6 +1862,7 @@ class _ActivityPulseState extends State<_ActivityPulse>
       HealthDataType.STEPS,
       HealthDataType.ACTIVE_ENERGY_BURNED,
       HealthDataType.TOTAL_CALORIES_BURNED,
+      HealthDataType.BASAL_ENERGY_BURNED,
     ];
 
     int steps = 0;
@@ -1841,21 +1900,60 @@ class _ActivityPulseState extends State<_ActivityPulse>
       final permissions =
           types.map((_) => HealthDataAccess.READ).toList(growable: false);
 
-      final hasPerm =
+      bool hasPerm =
           await _health.hasPermissions(types, permissions: permissions) ?? false;
 
       // Only request permissions when the user explicitly taps "Connect Health".
-      final grantedNow = requestPermissions
-          ? await _health.requestAuthorization(
-              types,
-              permissions: permissions,
-            )
-          : hasPerm;
-      final granted = grantedNow || (!requestPermissions && (_lastRequestGranted ?? false));
+      bool grantedNow = false;
+      if (requestPermissions && !hasPerm) {
+        grantedNow = await _health.requestAuthorization(
+          types,
+          permissions: permissions,
+        );
+        hasPerm = grantedNow;
+      } else {
+        grantedNow = hasPerm;
+      }
+
+      bool stepPerm = false;
+      bool totalCalPerm = false;
+      bool activeCalPerm = false;
+      bool basalCalPerm = false;
+      try {
+        stepPerm = await _health.hasPermissions(
+              const [HealthDataType.STEPS],
+              permissions: const [HealthDataAccess.READ],
+            ) ??
+            false;
+        totalCalPerm = await _health.hasPermissions(
+              const [HealthDataType.TOTAL_CALORIES_BURNED],
+              permissions: const [HealthDataAccess.READ],
+            ) ??
+            false;
+        activeCalPerm = await _health.hasPermissions(
+              const [HealthDataType.ACTIVE_ENERGY_BURNED],
+              permissions: const [HealthDataAccess.READ],
+            ) ??
+            false;
+        basalCalPerm = await _health.hasPermissions(
+              const [HealthDataType.BASAL_ENERGY_BURNED],
+              permissions: const [HealthDataAccess.READ],
+            ) ??
+            false;
+      } catch (_) {
+        // Continue best-effort if a device fails granular permission checks.
+      }
+
+      final granted = hasPerm ||
+          stepPerm ||
+          totalCalPerm ||
+          activeCalPerm ||
+          basalCalPerm ||
+          (!requestPermissions && (_lastRequestGranted ?? false));
 
       if (kDebugMode) {
         debugPrint(
-          '[ActivityPulse] hasPermissions=$hasPerm requestPermissions=$requestPermissions grantedNow=$grantedNow effectiveGranted=$granted',
+          '[ActivityPulse] hasPermissions(all)=$hasPerm steps=$stepPerm totalCal=$totalCalPerm activeCal=$activeCalPerm basalCal=$basalCalPerm requestPermissions=$requestPermissions grantedNow=$grantedNow effectiveGranted=$granted',
         );
       }
 
@@ -1864,12 +1962,15 @@ class _ActivityPulseState extends State<_ActivityPulse>
       _lastHealthError = null;
 
       if (granted) {
-        steps = await _health.getTotalStepsInInterval(start, end) ?? 0;
+        if (stepPerm || hasPerm || (_lastRequestGranted ?? false)) {
+          steps = await _health.getTotalStepsInInterval(start, end) ?? 0;
+        }
 
         final caloriePoints = await _health.getHealthAggregateDataFromTypes(
           types: const [
             HealthDataType.ACTIVE_ENERGY_BURNED,
             HealthDataType.TOTAL_CALORIES_BURNED,
+            HealthDataType.BASAL_ENERGY_BURNED,
           ],
           startDate: start,
           endDate: calorieEnd,
@@ -1877,6 +1978,7 @@ class _ActivityPulseState extends State<_ActivityPulse>
 
         double activeCaloriesSum = 0;
         double totalCaloriesSum = 0;
+        double basalCaloriesSum = 0;
         for (final p in caloriePoints) {
           final value = (p.value is NumericHealthValue)
               ? (p.value as NumericHealthValue).numericValue.toDouble()
@@ -1887,10 +1989,13 @@ class _ActivityPulseState extends State<_ActivityPulse>
             activeCaloriesSum += value;
           } else if (p.type == HealthDataType.TOTAL_CALORIES_BURNED) {
             totalCaloriesSum += value;
+          } else if (p.type == HealthDataType.BASAL_ENERGY_BURNED) {
+            basalCaloriesSum += value;
           }
         }
-        final selectedCalories =
-            totalCaloriesSum > 0 ? totalCaloriesSum : activeCaloriesSum;
+        final selectedCalories = totalCaloriesSum > 0
+            ? totalCaloriesSum
+            : (activeCaloriesSum + basalCaloriesSum);
         activeCalories = selectedCalories.round();
 
         // Fallback: some providers/devices return 0 for aggregate APIs even when
@@ -1903,12 +2008,14 @@ class _ActivityPulseState extends State<_ActivityPulse>
               HealthDataType.STEPS,
               HealthDataType.ACTIVE_ENERGY_BURNED,
               HealthDataType.TOTAL_CALORIES_BURNED,
+              HealthDataType.BASAL_ENERGY_BURNED,
             ],
           );
 
           int fallbackSteps = 0;
           double fallbackActiveCalories = 0;
           double fallbackTotalCalories = 0;
+          double fallbackBasalCalories = 0;
           for (final p in rawPoints) {
             final value = _healthValueToDouble(p.value);
             if (value == null) continue;
@@ -1918,6 +2025,8 @@ class _ActivityPulseState extends State<_ActivityPulse>
               fallbackActiveCalories += value;
             } else if (p.type == HealthDataType.TOTAL_CALORIES_BURNED) {
               fallbackTotalCalories += value;
+            } else if (p.type == HealthDataType.BASAL_ENERGY_BURNED) {
+              fallbackBasalCalories += value;
             }
           }
 
@@ -1927,10 +2036,16 @@ class _ActivityPulseState extends State<_ActivityPulse>
           if (activeCalories == 0) {
             final fallbackCalories = fallbackTotalCalories > 0
                 ? fallbackTotalCalories
-                : fallbackActiveCalories;
+                : (fallbackActiveCalories + fallbackBasalCalories);
             if (fallbackCalories > 0) {
               activeCalories = fallbackCalories.round();
             }
+          }
+
+          if (kDebugMode) {
+            debugPrint(
+              '[ActivityPulse] calorie sums agg(total=$totalCaloriesSum active=$activeCaloriesSum basal=$basalCaloriesSum) raw(total=$fallbackTotalCalories active=$fallbackActiveCalories basal=$fallbackBasalCalories)',
+            );
           }
         }
 
@@ -1976,7 +2091,12 @@ class _ActivityPulseState extends State<_ActivityPulse>
     if (!mounted) return;
     setState(() {
       _steps = steps;
-      _activeCalories = activeCalories;
+      _activeCalories = activeCalories == 0
+          ? _estimateCaloriesFallback(
+              minutes: _todayWorkoutMinutes(),
+              steps: steps,
+            )
+          : activeCalories;
       _loading = false;
     });
   }
@@ -2188,6 +2308,27 @@ class _ActivityPulseState extends State<_ActivityPulse>
                       });
                       await refreshHealth();
                     },
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      backgroundColor:
+                          Theme.of(context).colorScheme.primary.withAlpha(18),
+                      foregroundColor: Theme.of(context).colorScheme.primary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                        side: BorderSide(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .primary
+                              .withAlpha(50),
+                        ),
+                      ),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity:
+                          const VisualDensity(horizontal: -2, vertical: -2),
+                    ),
                     child: Text(
                       _healthConnectionLabel(),
                     ),

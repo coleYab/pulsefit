@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:gym_app/data/in_app_notifications_repository.dart';
 import 'package:gym_app/core/navigation/navigation_controller.dart';
 import 'package:provider/provider.dart';
 
@@ -35,6 +36,9 @@ class HomeHeader extends StatelessWidget {
 
     final path = (profileImagePath ?? '').trim();
     final hasImage = path.isNotEmpty && File(path).existsSync();
+
+    final notifRepo = InAppNotificationsRepository();
+    final notifListenable = notifRepo.listenableSync();
 
     return Padding(
       padding: const EdgeInsets.only(top: 4),
@@ -130,18 +134,86 @@ class HomeHeader extends StatelessWidget {
               ],
             ),
           ),
-          IconButton(
-            icon: Icon(
-              Icons.notifications_outlined,
-              color: isLight
-                  ? theme.colorScheme.onSurface.withValues(alpha: 0.9)
-                  : Colors.white,
+          if (notifListenable == null)
+            IconButton(
+              iconSize: 26,
+              padding: const EdgeInsets.all(10),
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              icon: Icon(
+                Icons.notifications_outlined,
+                color: isLight
+                    ? theme.colorScheme.onSurface.withValues(alpha: 0.9)
+                    : Colors.white,
+              ),
+              onPressed: () {
+                HapticFeedback.lightImpact();
+                context.push('/notifications');
+              },
+            )
+          else
+            ValueListenableBuilder(
+              valueListenable: notifListenable,
+              builder: (context, box, _) {
+                int unread = 0;
+                for (final v in box.values) {
+                  if (v is Map) {
+                    final isRead = v['isRead'] == true;
+                    if (!isRead) unread++;
+                  }
+                }
+
+                final showBadge = unread > 0;
+                final badgeText = unread > 99 ? '99+' : unread.toString();
+
+                return Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    IconButton(
+                      iconSize: 26,
+                      padding: const EdgeInsets.all(10),
+                      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                      icon: Icon(
+                        Icons.notifications_outlined,
+                        color: isLight
+                            ? theme.colorScheme.onSurface.withValues(alpha: 0.9)
+                            : Colors.white,
+                      ),
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        context.push('/notifications');
+                      },
+                    ),
+                    if (showBadge)
+                      Positioned(
+                        right: 6,
+                        top: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE53935),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: theme.colorScheme.surface,
+                              width: 2,
+                            ),
+                          ),
+                          child: Text(
+                            badgeText,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              context.push('/notifications');
-            },
-          ),
           const SizedBox(width: 6),
           GestureDetector(
             onTap: () {
@@ -152,25 +224,29 @@ class HomeHeader extends StatelessWidget {
               }
               context.read<NavigationController>().setIndex(3);
             },
-            child: CircleAvatar(
-              radius: 20,
-              backgroundColor: isLight
-                  ? theme.colorScheme.surfaceContainerHighest
-                  : const Color(0xFF2C2C2E),
-              backgroundImage: hasImage ? FileImage(File(path)) : null,
-              child: hasImage
-                  ? null
-                  : Text(
-                      displayName.isNotEmpty
-                          ? displayName[0].toUpperCase()
-                          : 'A',
-                      style: TextStyle(
-                        color: isLight
-                            ? theme.colorScheme.onSurface
-                            : Colors.white,
-                        fontWeight: FontWeight.w700,
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: CircleAvatar(
+                radius: 22,
+                backgroundColor: isLight
+                    ? theme.colorScheme.surfaceContainerHighest
+                    : const Color(0xFF2C2C2E),
+                backgroundImage: hasImage ? FileImage(File(path)) : null,
+                child: hasImage
+                    ? null
+                    : Text(
+                        displayName.isNotEmpty
+                            ? displayName[0].toUpperCase()
+                            : 'A',
+                        style: TextStyle(
+                          color: isLight
+                              ? theme.colorScheme.onSurface
+                              : Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
+              ),
             ),
           ),
         ],

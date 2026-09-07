@@ -147,70 +147,74 @@ class _HomePageState extends State<HomePage> {
 
             return LayoutBuilder(
               builder: (context, constraints) {
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.all(16.0),
-                  child: ConstrainedBox(
-                    constraints:
-                        BoxConstraints(minHeight: constraints.maxHeight - 32),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Command bar: toggle + search + chips
-                        _buildCommandBar(),
-                        const SizedBox(height: 16),
-                        if (_showLibrary) ...[
-                          const Text(
-                            'Browse by category',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          _WorkoutCategoryGrid(
-                            activeCategory: _activeCategory,
-                            onCategorySelected: _onCategorySelected,
-                          ),
+                return GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: () => FocusScope.of(context).unfocus(),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(16.0),
+                    child: ConstrainedBox(
+                      constraints:
+                          BoxConstraints(minHeight: constraints.maxHeight - 32),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Command bar: toggle + search + chips
+                          _buildCommandBar(),
                           const SizedBox(height: 16),
-                          const Text(
-                            'Exercises',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
+                          if (_showLibrary) ...[
+                            const Text(
+                              'Browse by category',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 8),
-                          if (filtered.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.only(top: 32.0),
-                              child: Center(
-                                child: Text(
-                                  'No exercises match your filters yet.',
-                                  style: TextStyle(
-                                    color: Color(0xFF9E9E9E),
+                            const SizedBox(height: 12),
+                            _WorkoutCategoryGrid(
+                              activeCategory: _activeCategory,
+                              onCategorySelected: _onCategorySelected,
+                            ),
+                            const SizedBox(height: 16),
+                            const Text(
+                              'Exercises',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            if (filtered.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.only(top: 32.0),
+                                child: Center(
+                                  child: Text(
+                                    'No exercises match your filters yet.',
+                                    style: TextStyle(
+                                      color: Color(0xFF9E9E9E),
+                                    ),
                                   ),
                                 ),
+                              )
+                            else
+                              ListView.separated(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                itemCount: filtered.length,
+                                separatorBuilder: (_, __) =>
+                                    const SizedBox(height: 4),
+                                itemBuilder: (context, index) {
+                                  final ex = filtered[index];
+                                  return _ExerciseListTile(exercise: ex, index: index);
+                                },
                               ),
-                            )
+                          ]
                           else
-                            ListView.separated(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              itemCount: filtered.length,
-                              separatorBuilder: (_, __) =>
-                                  const SizedBox(height: 4),
-                              itemBuilder: (context, index) {
-                                final ex = filtered[index];
-                                return _ExerciseListTile(exercise: ex, index: index);
-                              },
-                            ),
-                        ]
-                        else
-                          // My plans view
-                          _buildMyPlans(allExercises),
-                      ],
+                            // My plans view
+                            _buildMyPlans(allExercises),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -218,7 +222,8 @@ class _HomePageState extends State<HomePage> {
             );
           },
         );
-    }
+      },
+    );
   }
 
   Widget _buildMyPlans(List<Exercise> allExercises) {

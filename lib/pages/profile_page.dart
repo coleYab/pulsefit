@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:health/health.dart';
 import 'dart:ui';
 import 'dart:io';
 import 'package:gym_app/core/theme/theme_controller.dart';
@@ -10,6 +11,7 @@ import 'package:gym_app/pages/contact_us_page.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:gym_app/services/notification_service.dart';
 import 'package:gym_app/data/app_settings_repository.dart';
+import 'package:gym_app/core/onboarding/tour_targets.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -38,6 +40,9 @@ class _ProfilePageState extends State<ProfilePage> {
 
   bool _popupNotifications = true;
   bool _healthAppSyncEnabled = true;
+  bool _toggleBusy = false;
+
+  final Health _health = Health();
 
   static const String _settingsBoxName = 'settings_box';
 
@@ -78,6 +83,42 @@ class _ProfilePageState extends State<ProfilePage> {
       });
     } catch (_) {
       // ignore
+    }
+
+  }
+
+  Future<bool> _requestHealthConnectPermission() async {
+    try {
+      await _health.configure();
+    } catch (_) {
+      // ignore
+    }
+
+    final types = <HealthDataType>[
+      HealthDataType.STEPS,
+      HealthDataType.ACTIVE_ENERGY_BURNED,
+      HealthDataType.TOTAL_CALORIES_BURNED,
+      HealthDataType.BASAL_ENERGY_BURNED,
+    ];
+    final permissions =
+        types.map((_) => HealthDataAccess.READ).toList(growable: false);
+
+    try {
+      final hasPerm =
+          await _health.hasPermissions(types, permissions: permissions) ?? false;
+      if (hasPerm) return true;
+    } catch (_) {
+      // ignore
+    }
+
+    try {
+      final granted = await _health.requestAuthorization(
+        types,
+        permissions: permissions,
+      );
+      return granted;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -222,6 +263,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _menuItem({
+    Key? tileKey,
     required IconData icon,
     required String title,
     String? value,
@@ -266,6 +308,7 @@ class _ProfilePageState extends State<ProfilePage> {
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
         child: Container(
+          key: tileKey,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
             color: menuBg,
@@ -787,19 +830,68 @@ class _ProfilePageState extends State<ProfilePage> {
                         ),
                         const SizedBox(height: 10),
                         _menuItem(
+                          tileKey: TourTargets.profileHealthSyncKey,
                           icon: Icons.local_activity_outlined,
                           title: 'Health App Sync',
                           hasToggle: true,
                           toggleState: _healthAppSyncEnabled,
                           onToggle: (v) async {
+                            if (_toggleBusy) return;
                             if (!v) {
                               final confirmed = await _confirmDisableHealthSync();
                               if (!mounted) return;
                               if (!confirmed) return;
+
+                              setState(() {
+                                _healthAppSyncEnabled = false;
+                              });
+                              await _saveProfile();
+                              return;
                             }
+
                             setState(() {
-                              _healthAppSyncEnabled = v;
+                              _toggleBusy = true;
+                              _healthAppSyncEnabled = true;
                             });
+                            ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Connecting to Health App...'),
+                                duration: Duration(seconds: 2),
+                              ),
+                            );
+
+                            final granted = await _requestHealthConnectPermission();
+                            if (!mounted) return;
+                            if (!granted) {
+                              setState(() {
+                                _healthAppSyncEnabled = false;
+                                _toggleBusy = false;
+                              });
+                              ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Health permissions not granted. Enable access to connect.',
+                                  ),
+                                ),
+                              );
+                              await _saveProfile();
+                              return;
+                            }
+
+                            setState(() {
+                              _healthAppSyncEnabled = true;
+                              _toggleBusy = false;
+                            });
+                            ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Health App Sync is enabled.'),
+                                behavior: SnackBarBehavior.floating,
+                                duration: Duration(seconds: 2),
+                              ),
+                            );
                             await _saveProfile();
                           },
                         ),
@@ -847,21 +939,72 @@ class _ProfilePageState extends State<ProfilePage> {
                           title: 'Pop-up Notification',
                           hasToggle: true,
                           toggleState: _popupNotifications,
-                          onToggle: (v) {
-                            setState(() {
-                              _popupNotifications = v;
-                            });
+                          onToggle: (v) async {
+                            if (_toggleBusy) return;
                             if (!v) {
-                              Future(() async {
-                                try {
-                                  await NotificationService().init();
-                                  await NotificationService().cancelAll();
-                                } catch (_) {
-                                  // ignore
-                                }
+                              setState(() {
+                                _popupNotifications = false;
                               });
+                              await _saveProfile();
+                              if (!mounted) return;
+                              ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content:
+                                      Text('Pop-up notifications turned off.'),
+                                  behavior: SnackBarBehavior.floating,
+                                  duration: Duration(seconds: 2),
+                                ),
+                              );
+                              return;
                             }
-                            _saveProfile();
+
+                            setState(() {
+                              _toggleBusy = true;
+                              _popupNotifications = true;
+                            });
+                            ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Enabling notifications...'),
+                                duration: Duration(seconds: 2),
+                              ),
+                            );
+
+                            final granted =
+                                await NotificationService().requestPopupPermission();
+                            if (!mounted) return;
+
+                            if (granted != true) {
+                              setState(() {
+                                _popupNotifications = false;
+                                _toggleBusy = false;
+                              });
+                              ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Notifications permission is off. Enable it in Settings to receive pop-ups.',
+                                  ),
+                                ),
+                              );
+                              await _saveProfile();
+                              return;
+                            }
+
+                            setState(() {
+                              _popupNotifications = true;
+                              _toggleBusy = false;
+                            });
+                            ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Pop-up notifications enabled.'),
+                                behavior: SnackBarBehavior.floating,
+                                duration: Duration(seconds: 2),
+                              ),
+                            );
+                            await _saveProfile();
                           },
                         ),
                         const SizedBox(height: 10),

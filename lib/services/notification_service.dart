@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:gym_app/data/app_settings_repository.dart';
+import 'package:gym_app/data/in_app_notifications_repository.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
@@ -21,6 +22,8 @@ class NotificationService {
   void Function(String? payload)? _onNotificationTap;
 
   final AppSettingsRepository _settingsRepository = AppSettingsRepository();
+  final InAppNotificationsRepository _inAppNotificationsRepository =
+      InAppNotificationsRepository();
 
   AndroidFlutterLocalNotificationsPlugin? get _androidPlugin =>
       _flutterLocalNotificationsPlugin
@@ -31,6 +34,26 @@ class NotificationService {
       _canScheduleExactAlarms
           ? AndroidScheduleMode.exactAllowWhileIdle
           : AndroidScheduleMode.inexactAllowWhileIdle;
+
+  Future<void> _logToInbox({
+    required int notificationId,
+    required String title,
+    required String body,
+    required String type,
+    DateTime? scheduledFor,
+  }) async {
+    try {
+      await _inAppNotificationsRepository.add(
+        notificationId: notificationId,
+        title: title,
+        body: body,
+        type: type,
+        scheduledFor: scheduledFor,
+      );
+    } catch (e) {
+      debugPrint('NotificationService: Failed to log to inbox: $e');
+    }
+  }
 
   Future<bool> popupsEnabled() async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
@@ -46,7 +69,7 @@ class NotificationService {
 
     debugPrint('NotificationService: Initializing...');
     const androidSettings =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+        AndroidInitializationSettings('@drawable/ic_stat_notification');
     const settings = InitializationSettings(android: androidSettings);
     await _flutterLocalNotificationsPlugin.initialize(
       settings,
@@ -140,6 +163,80 @@ class NotificationService {
     debugPrint('NotificationService: Initialization complete');
   }
 
+  Future<bool?> requestPopupPermission() async {
+    try {
+      await init();
+    } catch (_) {
+      // ignore
+    }
+
+    bool? androidGranted;
+    try {
+      androidGranted = await _androidPlugin?.requestNotificationsPermission();
+    } catch (_) {
+      // ignore
+    }
+
+    bool? iosGranted;
+    try {
+      final ios = _flutterLocalNotificationsPlugin
+          .resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin>();
+      iosGranted =
+          await ios?.requestPermissions(alert: true, badge: true, sound: true);
+    } catch (_) {
+      // ignore
+    }
+
+    return androidGranted ?? iosGranted;
+  }
+
+  Future<void> showInstantNotification({
+    required int id,
+    required String title,
+    required String body,
+    String? payload,
+    String type = 'system',
+  }) async {
+    if (!await popupsEnabled()) {
+      debugPrint(
+        'NotificationService: popups disabled; skipping showInstantNotification id=$id title=$title',
+      );
+      return;
+    }
+
+    final androidDetails = AndroidNotificationDetails(
+      'one_time_channel_v2',
+      'One-time reminders',
+      channelDescription: 'One-time workout reminders',
+      icon: '@drawable/ic_stat_notification',
+      importance: Importance.max,
+      priority: Priority.high,
+      playSound: true,
+      enableVibration: true,
+    );
+    final details = NotificationDetails(android: androidDetails);
+
+    try {
+      await _flutterLocalNotificationsPlugin.show(
+        id,
+        title,
+        body,
+        details,
+        payload: payload,
+      );
+    } catch (e) {
+      debugPrint('NotificationService: showInstantNotification failed: $e');
+    }
+
+    await _logToInbox(
+      notificationId: id,
+      title: title,
+      body: body,
+      type: type,
+    );
+  }
+
   Future<void> scheduleOneTimeNotification({
     required int id,
     required tz.TZDateTime dateTime,
@@ -156,6 +253,7 @@ class NotificationService {
       'one_time_channel_v2',
       'One-time reminders',
       channelDescription: 'One-time workout reminders',
+      icon: '@drawable/ic_stat_notification',
       importance: Importance.max,
       priority: Priority.high,
       playSound: true,
@@ -192,6 +290,13 @@ class NotificationService {
             UILocalNotificationDateInterpretation.absoluteTime,
       );
     }
+    await _logToInbox(
+      notificationId: id,
+      title: title,
+      body: body,
+      type: 'one_time',
+      scheduledFor: dateTime.toLocal(),
+    );
     debugPrint('NotificationService: Scheduled one-time id=$id');
   }
 
@@ -207,6 +312,7 @@ class NotificationService {
       'daily_channel_v2',
       'Daily reminders',
       channelDescription: 'Daily workout and hydration reminders',
+      icon: '@drawable/ic_stat_notification',
       importance: Importance.max,
       priority: Priority.high,
       playSound: true,
@@ -259,6 +365,14 @@ class NotificationService {
             UILocalNotificationDateInterpretation.absoluteTime,
       );
     }
+
+    await _logToInbox(
+      notificationId: id,
+      title: title,
+      body: body,
+      type: 'daily',
+      scheduledFor: scheduled.toLocal(),
+    );
   }
 
   Future<void> scheduleWeeklyNotification({
@@ -274,6 +388,7 @@ class NotificationService {
       'weekly_channel_v2',
       'Weekly reminders',
       channelDescription: 'Weekly workout reminders on selected days',
+      icon: '@drawable/ic_stat_notification',
       importance: Importance.max,
       priority: Priority.high,
       playSound: true,
@@ -331,6 +446,14 @@ class NotificationService {
             UILocalNotificationDateInterpretation.absoluteTime,
       );
     }
+
+    await _logToInbox(
+      notificationId: id,
+      title: title,
+      body: body,
+      type: 'weekly',
+      scheduledFor: scheduled.toLocal(),
+    );
   }
 
   Future<void> cancel(int id) async {
