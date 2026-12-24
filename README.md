@@ -181,7 +181,3 @@ flutter test
 - If notifications do not appear: check Android notification permission/channel settings and `NotificationService` initialization in `main.dart`.
 - If login/sync fails: verify Firebase configuration and `google-services.json`.
 
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
